@@ -37,27 +37,48 @@ export function apiSegments(routes: RouteInfo[]): string[] {
 
 /** What screens must not touch: server code, Cloudflare resources and the framework cache. */
 export function forbiddenInScreens(source: string): string[] {
-  return source.match(/["'`](?:@\/server|(?:\.{1,2}\/)+(?:[^"'`]*\/)?server|cloudflare:|use cache)[^"'`]*["'`]/g) ?? [];
+  const server = /["'`](?:@\/|(?:\.{1,2}\/)+(?:[^"'`]*\/)?)(?:server|worker)(?:[/.][^"'`]*)?["'`]/g;
+  const platform = /["'`](?:cloudflare:|use cache)[^"'`]*["'`]/g;
+  return [...(source.match(server) ?? []), ...(source.match(platform) ?? [])];
 }
 
 const DESTRUCTIVE = [
   /\bdrop\b/i,
   /\brename\b/i,
-  /\bdelete\s+from\b/i,
+  /\b(?:delete\s+from|then\s+delete)\b/i,
   /\btruncate\s+(?!on\b)\S/i,
   /\balter\s+(?:column\s+)?\S+\s+(?:set\s+data\s+)?type\b/i,
 ];
 
+/** Comments, strings and `$$ … $$` blocks, whichever comes first: a `--` inside a string is not a comment. */
+const TOKENS = /--.*$|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'|(\$\w*\$)([\s\S]*?)\1/gm;
+
+/** What a migration runs: no comments, and no body of a function it only creates. */
+function executedSql(sql: string): string {
+  let executed = "";
+  let end = 0;
+  for (const token of sql.matchAll(TOKENS)) {
+    executed += sql.slice(end, token.index);
+    end = token.index + token[0].length;
+    const block = token[2];
+    const createsFunction = /\bcreate\s+(?:or\s+replace\s+)?(?:function|procedure)\b[^;]*$/i.test(executed);
+    if (token[0].startsWith("'")) executed += token[0];
+    else executed += block === undefined || createsFunction ? " " : ` ${executedSql(block)} `;
+  }
+  return executed + sql.slice(end);
+}
+
 /**
- * True when the `up` part of a dbmate migration erases, renames or retypes something without the line
- * `-- destrutiva: aprovada`. The body of a function does not run in the migration, so it does not count.
+ * True when a dbmate migration erases, renames or retypes something without the line
+ * `-- destrutiva: aprovada`. A file may have several `up` blocks, and dbmate runs them all.
+ * shortcut: it reads the text, so calling a function that erases is not seen; that is for the review.
  */
 export function unapprovedDestruction(migration: string): boolean {
-  const up = migration.split(/^--\s*migrate:down/m)[0] ?? "";
+  const up = migration
+    .split(/^(?=--\s*migrate:(?:up|down)\b)/m)
+    .filter((block) => !/^--\s*migrate:down/.test(block))
+    .join("");
   if (/^--\s*destrutiva:\s*aprovada\s*$/m.test(up)) return false;
-  const statements = up
-    .replace(/--.*$/gm, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(create\s+(?:or\s+replace\s+)?(?:function|procedure)\b[^;]*?)(\$\w*\$)[\s\S]*?\2/gi, "$1");
-  return DESTRUCTIVE.some((pattern) => pattern.test(statements));
+  const executed = executedSql(up);
+  return DESTRUCTIVE.some((pattern) => pattern.test(executed));
 }

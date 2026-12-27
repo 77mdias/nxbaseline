@@ -59,7 +59,7 @@ describe("no first segment can collide with an arena slug", () => {
 
 describe("screens never reach the server code", () => {
   it("holds for src/app and src/components", () => {
-    const files = ["src/app", "src/components"].flatMap((dir) => filesIn(dir, /\.tsx?$/).map((file) => `${dir}/${file}`));
+    const files = ["src/app", "src/components"].flatMap((dir) => filesIn(dir, /\.[jt]sx?$/).map((file) => `${dir}/${file}`));
     expect(files).toContain("src/app/layout.tsx");
     expect(files.filter((file) => forbiddenInScreens(readFileSync(file, "utf8")).length > 0)).toEqual([]);
   });
@@ -70,6 +70,8 @@ describe("screens never reach the server code", () => {
     'const { api } = await import("@/server/api");',
     'export * from "../server";',
     'import { env } from "cloudflare:workers";',
+    'import worker from "@/worker";',
+    'import worker from "../worker.ts";',
     '"use cache";',
   ])("catches %s", (source) => expect(forbiddenInScreens(source)).toHaveLength(1));
 
@@ -95,6 +97,11 @@ describe("a destructive migration needs approval", () => {
     "truncate turmas;",
     "delete from turmas;",
     "do $$ begin drop table turmas; end $$;",
+    "do $$ begin execute 'drop table turmas'; end $$;",
+    "select '--'; drop table turmas;",
+    "-- create function later\ndo $$ begin drop table turmas; end $$;",
+    "merge into turmas t using antigas a on a.id = t.id when matched then delete;",
+    "select 1;\n-- migrate:down\nselect 2;\n-- migrate:up\ndrop table turmas;",
   ])("catches %s", (sql) => {
     expect(unapprovedDestruction(`-- migrate:up\n${sql}\n`)).toBe(true);
     expect(unapprovedDestruction(`-- migrate:up\n-- destrutiva: aprovada\n${sql}\n`)).toBe(false);
