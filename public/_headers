@@ -1,0 +1,4 @@
+# Hashed build files skip the Worker. vinext only writes its own cache rule when this file does not exist.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff
