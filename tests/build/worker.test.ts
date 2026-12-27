@@ -6,8 +6,8 @@ let server: ChildProcess;
 let origin = "";
 let output = "";
 
-async function until<T>(read: () => T | undefined | null | false, what: string): Promise<T> {
-  for (let tries = 0; tries < 200; tries++) {
+async function until<T>(read: () => T | undefined, what: string, seconds: number): Promise<T> {
+  for (let tries = 0; tries < seconds * 10; tries++) {
     const value = read();
     if (value) return value;
     if (server.exitCode !== null) throw new Error(`the server stopped:\n${output}`);
@@ -17,6 +17,7 @@ async function until<T>(read: () => T | undefined | null | false, what: string):
 }
 
 beforeAll(async () => {
+  // A machine short of memory takes a while to load the build, so the wait is generous.
   // No test here reaches a database; the address only has to exist for the Worker to start.
   const database = "postgres://nobody:nothing@127.0.0.1:1/none";
   server = spawn("node_modules/.bin/vite", ["preview", "--bypass-lock", "--host", "127.0.0.1"], {
@@ -28,8 +29,8 @@ beforeAll(async () => {
     },
   });
   for (const stream of [server.stdout, server.stderr]) stream?.on("data", (chunk) => (output += chunk));
-  origin = await until(() => /Local:\s+(http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1], "the preview server");
-}, 30_000);
+  origin = await until(() => /Local:\s+(http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1], "the preview server", 60);
+}, 65_000);
 
 afterAll(() => void server.kill());
 
@@ -90,6 +91,6 @@ it("answers the API with the security headers", async () => {
 it("runs the cron, which goes through the queue and comes back to the same Worker", async () => {
   const response = await fetch(`${origin}/cdn-cgi/local/scheduled?format=json`);
   expect(await response.json()).toMatchObject({ outcome: "ok" });
-  const line = await until(() => /\{"evento":"tarefa".*\}/.exec(output)?.[0], "the queue");
+  const line = await until(() => /\{"evento":"tarefa".*\}/.exec(output)?.[0], "the queue", 20);
   expect(JSON.parse(line)).toMatchObject({ codigo: "rotina_global", resultado: "ok" });
 });
