@@ -1,0 +1,10 @@
+.git
+.env*
+.dev.vars*
+.next
+.vinext
+.wrangler
+.wt-tmp
+dist
+docs
+node_modules

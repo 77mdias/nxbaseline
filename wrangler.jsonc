@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Development only: staging and production get their own `env` sections, with real ids and domains.
+  "name": "nxbaseline-dev",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Only what the app logs itself: invocation logs and traces keep the address, and invite links carry a token in it.
+  "observability": { "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
+  "assets": {
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Everything goes through the Worker, which adds the security headers, except the hashed build files.
+    "run_worker_first": ["/*", "!/_next/static/*"]
+  },
+  // Locally the address comes from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<binding> (compose.yaml).
+  "hyperdrive": [
+    { "binding": "DB_APP", "id": "local" },
+    { "binding": "DB_AUTH", "id": "local" }
+  ],
+  "queues": {
+    "producers": [{ "binding": "TAREFAS", "queue": "nx-tarefas" }],
+    "consumers": [
+      { "queue": "nx-tarefas", "max_batch_timeout": 5, "max_retries": 5, "dead_letter_queue": "nx-tarefas-falhas" }
+    ]
+  },
+  // 09:00 UTC = 06:00 in Brasília.
+  "triggers": { "crons": ["0 9 * * *"] }
+}

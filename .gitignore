@@ -10,3 +10,9 @@ node_modules/
 dist/
 .next/
 .wrangler/
+
+# Local tools
+.vinext/
+.wt-tmp/
+.playwright-mcp/
+*.tsbuildinfo
