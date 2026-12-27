@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import { catalogViolations } from "./catalog";
+import { sandbox } from "./connection";
+
+it("finds no broken rule in the real schema", async () => {
+  await sandbox(async (sql) => expect(await catalogViolations(sql, "public")).toEqual([]));
+});
+
+const ROLES = `
+  do $$ begin
+    if not exists (select from pg_roles where rolname = 'nx_app') then create role nx_app; end if;
+  end $$;
+  create schema prova;
+  grant usage on schema prova to nx_app;
+`;
+
+it("accepts a schema that follows the rules", async () => {
+  await sandbox(async (sql) => {
+    await sql.unsafe(`${ROLES}
+      create table prova.arenas (id uuid primary key);
+      create table prova.pessoas (arena_id uuid references prova.arenas, id uuid, primary key (arena_id, id));
+      create table prova.caixa (
+        arena_id uuid, id uuid, pessoa_id uuid, primary key (arena_id, id),
+        foreign key (arena_id, pessoa_id) references prova.pessoas (arena_id, id)
+      );
+      alter table prova.arenas enable row level security, force row level security;
+      alter table prova.pessoas enable row level security, force row level security;
+      alter table prova.caixa enable row level security, force row level security;
+      grant select on prova.arenas to nx_app;
+      grant select, insert, update, delete on prova.pessoas to nx_app;
+      grant select, insert on prova.caixa to nx_app;
+    `);
+    expect(await catalogViolations(sql, "prova")).toEqual([]);
+  });
+});
+
+it("catches each broken rule", async () => {
+  await sandbox(async (sql) => {
+    await sql.unsafe(`${ROLES}
+      create table prova.pessoas (arena_id uuid, id uuid unique, primary key (arena_id, id));
+      alter table prova.pessoas enable row level security;
+      create table prova.contatos (id uuid primary key);
+      create table prova.arenas (id uuid primary key);
+      grant select on prova.arenas to nx_app;
+      create table prova."user" (id uuid primary key, email text);
+      grant update (email) on prova."user" to nx_app;
+      create table prova.caixa (arena_id uuid, id uuid, pessoa_id uuid references prova.pessoas (id));
+      alter table prova.caixa enable row level security, force row level security;
+      grant update (id) on prova.caixa to nx_app;
+      create table prova.turmas (arena_id uuid, id uuid);
+      alter table prova.turmas enable row level security, force row level security;
+      alter table prova.turmas owner to nx_app;
+      alter role nx_app bypassrls;
+    `);
+    expect(await catalogViolations(sql, "prova")).toEqual([
+      "arenas: nx_app tem acesso direto a tabela global",
+      "caixa: chave estrangeira caixa_pessoa_id_fkey sem arena_id",
+      "caixa: nx_app altera ou apaga em tabela só de inclusão",
+      "contatos: sem arena_id e fora da lista de tabelas globais",
+      "nx_app: papel do app ignora a RLS",
+      "pessoas: tem arena_id sem RLS forçada",
+      "turmas: pertence a nx_app",
+      "user: nx_app tem acesso direto a tabela global",
+    ]);
+  });
+});
+
+it("undoes what it creates", async () => {
+  await sandbox(async (sql) => {
+    expect(await sql`select from pg_namespace where nspname = 'prova'`).toHaveLength(0);
+  });
+});
