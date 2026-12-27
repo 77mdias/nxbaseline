@@ -16,7 +16,8 @@ const handlers = new Map<string, TaskHandler>([
 /** Settles message by message, so one failure does not repeat the ones that worked. */
 export async function consumeTasks(batch: MessageBatch<Task>, env: Env): Promise<void> {
   for (const message of batch.messages) {
-    const task = message.body;
+    // A message without body must fail like any other, not stop the batch.
+    const task = message.body ?? { tipo: "vazia" };
     const startedAt = Date.now();
     let resultado = "ok";
     try {

@@ -6,8 +6,8 @@ import type { Task } from "@/server/queues/task";
 
 const env = {} as Env;
 
-function message(body: Task) {
-  return { id: `id-${body.tipo}`, body, ack: vi.fn<() => void>(), retry: vi.fn<() => void>() };
+function message(body: Task | null) {
+  return { id: "id-1", body, ack: vi.fn<() => void>(), retry: vi.fn<() => void>() };
 }
 
 function batch(...messages: ReturnType<typeof message>[]) {
@@ -25,11 +25,12 @@ it("settles each message on its own: a failure does not repeat the ones that wor
   const works = message({ tipo: "rotina_global" });
   const unknown = message({ tipo: "constructor" });
   const notBuilt = message({ tipo: "cobranca" });
-  await consumeTasks(batch(works, unknown, notBuilt), env);
+  const empty = message(null);
+  await consumeTasks(batch(empty, unknown, notBuilt, works), env);
 
   expect(works.ack).toHaveBeenCalledOnce();
   expect(works.retry).not.toHaveBeenCalled();
-  for (const failed of [unknown, notBuilt]) {
+  for (const failed of [empty, unknown, notBuilt]) {
     expect(failed.retry).toHaveBeenCalledOnce();
     expect(failed.ack).not.toHaveBeenCalled();
   }
