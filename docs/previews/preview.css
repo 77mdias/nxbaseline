@@ -80,8 +80,12 @@ img { display: block; }
 .topo picture::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #0B2C33 11%, #0B2C3300 34%), linear-gradient(105deg, #0B2C33D9 30%, #0B2C3300 54%); }
 .topo .fala { position: relative; }
 .topo .lede { max-width: 33ch; }
-.topo .obra { display: flex; align-items: flex-start; gap: 8px; max-width: 34ch; margin-top: 18px; font-weight: 700; }
-.topo .obra .i { margin-top: 3px; color: var(--color-accent); }
+.obra { display: flex; align-items: flex-start; gap: 8px; }
+.obra .i { margin-top: 3px; }
+.topo .obra { max-width: 40ch; margin-top: 18px; }
+.topo .obra .i { color: var(--color-accent); }
+.lead .obra { margin-bottom: 20px; }
+.futuro { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-weight: 700; }
 .topo .acoes { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 28px; }
 .topo .cond { margin-top: 18px; font-size: 16px; max-width: 34ch; color: #C6D8D8; }
 .topo .cond b { color: #EEF4F3; }
@@ -144,7 +148,7 @@ img { display: block; }
 .cobrancas .alvo td:last-child { box-shadow: 22px 0 0 var(--color-late-pale); }
 .cobrancas { overflow: hidden; }
 .com-seta { position: relative; }
-.com-seta .traco { color: var(--color-late); width: 112px; height: 60px; right: -72px; top: 24%; z-index: 2; }
+.com-seta .traco { color: var(--color-late); width: 82px; height: 44px; right: -74px; top: 27%; z-index: 2; }
 
 /* 5. Professor */
 .turma { background: #EEF4F3; color: var(--color-night); border-radius: var(--radius-panel); padding: 22px; }
@@ -224,6 +228,7 @@ img { display: block; }
 .plano .preco strong { font: 800 clamp(76px, 8.4vw, 150px)/.84 var(--font-display); font-stretch: 62%; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .plano .preco strong small { letter-spacing: 0; font-size: .32em; vertical-align: 1.5em; margin-right: .1em; }
 .plano .teste { margin: -4px 0 18px; }
+.plano .tera { margin: 0 0 8px; font-size: 16px; }
 .plano .incl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
 .plano .incl li, .plano .nao li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-border); line-height: 1.4; font-size: 16px; }
 .plano .incl .i { color: var(--color-paid); }
