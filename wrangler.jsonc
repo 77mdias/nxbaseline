@@ -7,7 +7,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
-  "observability": { "enabled": true },
+  // Only what the app logs itself: invocation logs and traces keep the address, and invite links carry a token in it.
+  "observability": { "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
   "assets": {
     "binding": "ASSETS",
     "html_handling": "none",
