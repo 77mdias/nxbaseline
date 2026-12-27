@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>NxBaseline: prévia para aprovação</title>
+<link rel="icon" href="../../public/favicon.svg">
+<link rel="stylesheet" href="../../design-system/tokens.css">
+<link rel="stylesheet" href="preview.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="certo" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></symbol>
+  <symbol id="relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/></symbol>
+  <symbol id="alerta" viewBox="0 0 24 24"><path d="M12 3.5 22 20H2z"/><path d="M12 10v4.5M12 17.2v.1"/></symbol>
+  <symbol id="xis" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  <symbol id="mais" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></symbol>
+  <symbol id="hoje-i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 2v5M16 2v5"/></symbol>
+  <symbol id="gente" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6.5 7-6.5s7 2.500 7 6.500M16 4.500a4 4 0 0 1 0 7M18.500 15c2.200.9 3.500 3 3.500 6"/></symbol>
+  <symbol id="quadra-i" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20"/><path d="M1.500 12h21M12 2v20"/></symbol>
+  <symbol id="dinheiro" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9v.1M18 15v.1"/></symbol>
+  <symbol id="taca" viewBox="0 0 24 24"><path d="M7 3h10v7a5 5 0 0 1-10 0zM7 5H3c0 4 1.500 6 4.500 6M17 5h4c0 4-1.500 6-4.500 6M12 15v5M8 21h8"/></symbol>
+  <symbol id="pontos" viewBox="0 0 24 24"><path d="M5 12v.1M12 12v.1M19 12v.1" stroke-width="4"/></symbol>
+  <symbol id="sino" viewBox="0 0 24 24"><path d="M6 17V10a6 6 0 0 1 12 0v7l2 2H4zM10 22h4"/></symbol>
+  <symbol id="subida" viewBox="0 0 24 24"><path d="M3 18 9.500 11l4 4L21 6M15 6h6v6"/></symbol>
+  <symbol id="cartao-i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="11" r="2.500"/><path d="M4.500 17c.5-2 1.800-3 3.500-3s3 1 3.500 3M15 10h4M15 14h4"/></symbol>
+</svg>
+
+<div class="previa" role="navigation" aria-label="Telas da prévia">
+  <span>Prévia. Esta barra não é do produto.</span>
+  <a href="#landing">Landing</a><a href="#hoje">Gestor</a><a href="#aulas">Aluno</a><a href="#carteirinha">Sócio</a>
+  <button type="button" id="ver-form" hidden>Estados do formulário</button>
+  <button type="button" id="tema" hidden>Tema escuro</button>
+  <button type="button" id="estado" hidden>Ver bloqueado</button>
+</div>
+
+<!-- ==================== LANDING ==================== -->
+<div class="lp" id="landing" data-tela>
+  <header class="lado">
+    <a class="logo" href="#landing"><img src="../../public/logo-horizontal-mono.svg" width="2665" height="512" alt="NxBaseline, início"></a>
+    <nav id="menu-lp" aria-label="Seções">
+      <a href="#pix">Pix na hora</a>
+      <a href="#professores">Professores</a>
+      <a href="#torneios">Torneios</a>
+      <a href="#planos">Planos</a>
+    </nav>
+    <a class="ds-button b-tinta" href="#contato">Ver minha arena</a>
+    <p class="preco"><b>R$ 299 por mês</b>30 dias de teste, sem cartão.</p>
+    <a class="entrar" href="#aulas">Já uso, quero entrar</a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="menu-lp" aria-label="Menu"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></button>
+  </header>
+
+  <main>
+    <section class="topo" aria-labelledby="t1">
+      <div class="cena">
+        <picture>
+          <source media="(max-width: 640px)" srcset="../../public/landing/quadra-de-cima-mobile.webp">
+          <img src="../../public/landing/quadra-de-cima.webp" width="2000" height="1125" alt="" fetchpriority="high">
+        </picture>
+        <div class="fala">
+          <h1 id="t1" class="ds-text-display">O mês inteiro<br><em>numa tela.</em></h1>
+          <p class="ds-text-lede lede">Turmas, mensalidades, comissão de professor, sócios e torneios da sua arena. O aluno paga no Pix e a baixa entra sozinha.</p>
+          <div class="acoes"><a class="ds-button" href="#contato">Ver minha arena</a></div>
+          <p class="cond"><b>R$ 299 por mês.</b> Teste de 30 dias, sem cartão. Cancele quando quiser.</p>
+        </div>
+        <p class="ia">Imagem ilustrativa gerada por IA</p>
+      </div>
+      <dl class="painel">
+        <div><dt>Recebido em março <span class="ex">Exemplo</span></dt>
+          <dd class="ds-text-score num" id="placar"><small>R$</small><span class="so-leitor">24.750</span><span aria-hidden="true" data-placar>24.750</span></dd></div>
+        <div><dt>A receber</dt><dd class="menor">R$ 4.500</dd><dd class="nota">18 mensalidades a vencer</dd></div>
+        <div><dt>Atrasado</dt><dd class="menor">R$ 1.000</dd><dd class="nota">4 alunos, com nome e telefone</dd></div>
+      </dl>
+      <i class="rede" style="color:#0F2A2E"></i>
+    </section>
+
+    <section class="faixa f-areia" aria-labelledby="t2">
+      <h2 id="t2" class="ds-text-h-section"><span class="risco">“Manda o comprovante no grupo.”<svg class="traco" data-traco viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M0 11 C 22 8.500, 48 12.500, 100 9"/></svg></span><br><em>Não precisa.</em></h2>
+      <p class="ds-text-lede lede" style="max-width:60ch">Planilha, grupo e caderno funcionam até o fim do mês chegar. Aqui está o que sai da rotina de quem cuida da arena.</p>
+      <ul class="troca">
+          <li><s>Conferir Pix por Pix no extrato</s><b>A mensalidade paga entra no caixa sozinha</b></li>
+          <li><s>Descobrir o atraso no fechamento</s><b>O nome aparece no dia seguinte ao vencimento</b></li>
+          <li><s>Perguntar no grupo quem vem hoje</s><b>O aluno responde “Vou” ou “Não vou”</b></li>
+          <li><s>Refazer a conta da comissão</s><b>Gestor e professor veem o mesmo fechamento</b></li>
+          <li><s>Procurar o sócio no caderno</s><b>A carteirinha mostra se está liberado</b></li>
+          <li><s>Desenhar a chave do torneio à mão</s><b>A tabela sai pronta, sem dupla em dois jogos ao mesmo tempo</b></li>
+      </ul>
+      <i class="rede" style="color:var(--color-bg)"></i>
+    </section>
+
+    <section class="faixa f-noite" id="pix" aria-labelledby="t3">
+      <h2 id="t3" class="ds-text-h-section">Um Pix, <em>três telas.</em></h2>
+      <p class="ds-text-lede lede">Toque em Pagar no celular da aluna e acompanhe o que muda para o gestor e para o professor.</p>
+      <div class="quadra" id="demo">
+        <article class="tela aluno" aria-label="Tela da aluna">
+          <header><span>Aluna</span><span>Marina Costa</span></header>
+          <p>Mensalidade de março</p>
+          <p class="valor">R$ 250,00</p>
+          <p data-st="aluno"></p>
+          <p class="pix">Pix copia e cola<code>EXEMPLO-SEM-VALOR-DE-PAGAMENTO</code></p>
+          <button class="ds-button" type="button" id="pagar">Pagar R$ 250,00</button>
+        </article>
+        <article class="tela gestor" aria-label="Tela do gestor">
+          <header><span>Gestor</span><span>Caixa de março</span></header>
+          <p>Recebido</p>
+          <p class="valor" data-recebido>R$ 24.750</p>
+          <ul class="linhas">
+            <li><span><b>Marina Costa</b><small>3x por semana, R$ 250,00</small></span><span data-st="gestor"></span></li>
+            <li><span><b>Rafael Nunes</b><small>4x por semana, R$ 300,00</small></span><span class="ds-tag-paid"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Pago</span></li>
+            <li><span><b>Bia Moraes</b><small>3x por semana, R$ 250,00</small></span><span class="ds-tag-paid"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Pago</span></li>
+          </ul>
+        </article>
+        <article class="tela prof" aria-label="Tela do professor">
+          <header><span>Professor</span><span>Caio</span></header>
+          <p>Comissão da Marina</p>
+          <p class="valor">R$ 100,00</p>
+          <p data-st="prof"></p>
+          <p class="pix">Comissão de 40%. Só entra no fechamento depois que a aluna paga.</p>
+        </article>
+        <i class="bola" id="bola"></i>
+      </div>
+      <div class="depois"><p role="status" id="demo-fala"><span class="ex">Exemplo</span> Nenhuma cobrança é feita aqui.</p><button class="ds-button b-linha" type="button" id="de-novo" hidden>Ver de novo</button></div>
+      <i class="rede" style="color:var(--color-night)"></i>
+    </section>
+
+    <section class="faixa f-quente" aria-labelledby="t4">
+      <div class="d48">
+        <div class="com-seta" style="align-self:center">
+          <h2 id="t4" class="ds-text-h-section">Atraso aparece <em>no dia, não no fim do mês.</em></h2>
+          <p class="ds-text-lede lede">Quem venceu e não pagou sobe para o topo da lista. Você copia o Pix e manda, ou dá baixa no que recebeu em dinheiro.</p>
+          <p class="lede" style="font-size:17px">Na baixa em dinheiro, fica registrado quem recebeu, e o Pix daquele mês deixa de valer. Ninguém paga duas vezes.</p>
+          <svg class="traco" data-traco viewBox="0 0 130 70" aria-hidden="true"><path d="M4 62 C 40 66, 78 52, 118 14 M96 12 L120 10 L116 34"/></svg>
+        </div>
+        <div class="cobrancas">
+          <table>
+            <caption>Cobranças de março <span class="ex">Exemplo</span></caption>
+            <thead><tr><th scope="col">Aluno</th><th scope="col">Plano</th><th scope="col">Valor</th><th scope="col">Situação</th></tr></thead>
+            <tbody class="num">
+              <tr class="alvo"><td>Theo Ramos</td><td>4x por semana</td><td>R$ 300,00</td><td><span class="ds-tag-late"><svg class="i" aria-hidden="true"><use href="#alerta"/></svg>Atrasado 7 dias</span></td></tr>
+              <tr><td>Sofia Prado</td><td>3x por semana</td><td>R$ 250,00</td><td><span class="ds-tag-late"><svg class="i" aria-hidden="true"><use href="#alerta"/></svg>Atrasado 7 dias</span></td></tr>
+              <tr><td>Igor Bastos</td><td>3x por semana</td><td>R$ 250,00</td><td><span class="ds-tag-late"><svg class="i" aria-hidden="true"><use href="#alerta"/></svg>Atrasado 2 dias</span></td></tr>
+              <tr><td>Lia Fontes</td><td>2x por semana</td><td>R$ 200,00</td><td><span class="ds-tag-late"><svg class="i" aria-hidden="true"><use href="#alerta"/></svg>Atrasado 2 dias</span></td></tr>
+              <tr><td>Marina Costa</td><td>3x por semana</td><td>R$ 250,00</td><td><span class="ds-tag-due"><svg class="i" aria-hidden="true"><use href="#relogio"/></svg>Vence dia 15</span></td></tr>
+              <tr><td>Rafael Nunes</td><td>4x por semana</td><td>R$ 300,00</td><td><span class="ds-tag-paid"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Pago dia 4</span></td></tr>
+              <tr><td>Bia Moraes</td><td>3x por semana</td><td>R$ 250,00</td><td><span class="ds-tag-paid"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Pago dia 5</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <i class="rede" style="color:var(--color-bg-warm)"></i>
+    </section>
+
+    <section class="faixa f-mar" id="professores" aria-labelledby="t5">
+      <div class="d75">
+        <div>
+          <h2 id="t5" class="ds-text-h-section" style="max-width:15ch">O professor sabe <em>quem vem e quanto recebe.</em></h2>
+          <div class="turma" style="margin-top:clamp(28px,3.2vw,52px)">
+            <div class="cab"><span class="hora">18h</span><p><b>Intermediário, Quadra 2</b><br>Sexta, 12 de março</p><span class="ex" style="margin-left:auto;align-self:flex-start">Exemplo</span></div>
+            <div class="grupos">
+              <div><h3>5 vão</h3><p>Marina, Rafael, Bia, Duda e Léo</p></div>
+              <div><h3>1 não vai</h3><p>Theo</p></div>
+              <div><h3>2 sem resposta</h3><p>Sofia e Igor</p></div>
+            </div>
+          </div>
+          <p class="ds-text-lede lede">A resposta fecha na hora em que a aula começa. Depois, a chamada do professor vale sobre o que o aluno disse.</p>
+          <p class="lede" style="font-size:17px">Cada professor vê só as próprias turmas e o próprio fechamento. O caixa da arena fica com o gestor.</p>
+        </div>
+        <div>
+          <h3 class="ds-text-h-card" style="margin-bottom:12px">Fechamento do Caio, comissão de 40%</h3>
+          <ul class="fecho">
+            <li><span>Rafael Nunes<br><small>mensalidade paga</small></span><b>R$ 120,00</b></li>
+            <li><span>Bia Moraes<br><small>mensalidade paga</small></span><b>R$ 100,00</b></li>
+            <li><span>Duda Reis<br><small>mensalidade paga</small></span><b>R$ 100,00</b></li>
+            <li class="espera"><span>Theo Ramos<br><small>aguardando pagamento, fora do total</small></span><b>R$ 120,00</b></li>
+          </ul>
+          <p class="total">Liberado para repasse<br><strong>R$ 320<svg class="traco" data-traco viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M150 8 C 90 -4, 6 8, 5 42 C 4 76, 90 80, 140 74 C 190 68, 200 44, 188 26 C 176 8, 120 2, 74 9"/></svg></strong></p>
+        </div>
+      </div>
+      <i class="rede" style="color:var(--color-brand-deep)"></i>
+    </section>
+
+    <section class="faixa f-areia" aria-labelledby="t6">
+      <div class="d75">
+        <div class="carteiras" role="img" aria-label="Exemplo de duas carteirinhas: a de Helena Dutra, liberada até 5 de abril, e a de Otávio Lins, bloqueada por mensalidade vencida em 5 de março">
+          <div class="cart c-ok"><div class="linha" style="border:0;padding:0"><b>Carteirinha de sócio</b><span class="ex">Exemplo</span></div><p class="estado"><svg class="i"><use href="#certo"/></svg>liberado</p><div class="linha"><span><small>Sócia</small><b>Helena Dutra</b></span><span><small>Vale até</small><b>5 de abril</b></span></div></div>
+          <div class="cart c-nao"><p class="estado"><svg class="i"><use href="#xis"/></svg>bloqueado</p><div class="linha"><span><small>Sócio</small><b>Otávio Lins</b></span><span><small>Venceu em</small><b>5 de março</b></span></div></div>
+        </div>
+        <div>
+          <h2 id="t6" class="ds-text-h-section">Sócio em dia entra. <em>Atrasado, regulariza.</em></h2>
+          <ul class="regras" style="margin-top:28px">
+            <li><svg class="i" aria-hidden="true"><use href="#cartao-i"/></svg><span><b>Dá para ler do balcão</b>O cartão inteiro muda de cor, com a palavra escrita.</span></li>
+            <li><svg class="i" aria-hidden="true"><use href="#relogio"/></svg><span><b>Até o vencimento, continua liberado</b>Ninguém é barrado no dia 1º porque o mês virou.</span></li>
+            <li><svg class="i" aria-hidden="true"><use href="#dinheiro"/></svg><span><b>Bloqueou? Paga ali mesmo</b>O botão do Pix está no cartão. Confirmou, liberou.</span></li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg><span><b>Um check-in por dia</b>Você acompanha quem entrou hoje.</span></li>
+          </ul>
+        </div>
+      </div>
+      <i class="rede" style="color:var(--color-bg)"></i>
+    </section>
+
+    <section class="faixa f-noite torneio" id="torneios" aria-labelledby="t7">
+      <div class="foto">
+        <h2 id="t7" class="ds-text-h-section">Torneio sem planilha,<br><em>do link à final.</em></h2>
+        <p class="ds-text-lede lede">Você cria as categorias e manda um link. A dupla se inscreve e paga sem precisar de conta.</p>
+        <p class="ia">Imagem ilustrativa gerada por IA</p>
+      </div>
+      <p class="inclinada"><b>Inscrições abertas</b><span>Etapa de Verão, dupla feminina C. Restam 3 vagas.</span><span class="ex">Exemplo</span></p>
+      <div class="chave">
+        <div class="semi">
+          <div class="jogo"><p class="quando"><b>Semifinal, Quadra 1</b><span>encerrado</span></p><div class="ds-match"><span class="venceu">Bruna M. e Carol T.</span><span class="venceu">6</span><span>Júlia P. e Nanda R.</span><span>3</span></div></div>
+          <div class="jogo vivo"><p class="quando"><b>Ao vivo, Quadra 2</b><span>começou 9h30</span></p><div class="ds-match"><span>Lia F. e Paula S.</span><span>4</span><span>Renata B. e Sol A.</span><span>4</span></div></div>
+        </div>
+        <div class="jogo final"><p class="quando"><b>Final, Quadra 1</b><span>11h</span></p><div class="ds-match"><span>Bruna M. e Carol T.</span><span></span><span class="vazio">Quem vencer na Quadra 2</span><span></span></div></div>
+        <ul class="provas">
+          <li><b>Pix confirmado, vaga garantida</b>Sem pagamento em 24 horas, a vaga volta.</li>
+          <li><b>Tabela montada para você</b>Com a hora prevista para acabar antes de confirmar.</li>
+          <li><b>Placar no celular de quem joga</b>Cada dupla acha os próprios jogos.</li>
+        </ul>
+      </div>
+      <i class="rede" style="color:var(--color-night)"></i>
+    </section>
+
+    <section class="faixa f-quente" aria-labelledby="t8">
+      <h2 id="t8" class="ds-text-h-section">Como começa</h2>
+      <ol class="passos">
+        <li><span class="n" aria-hidden="true">1</span><h3>A gente abre a sua arena</h3>Você ganha um endereço próprio e o acesso de gestor. A conta Asaas da arena é ligada aqui, para o dinheiro cair direto nela.</li>
+        <li><span class="n" aria-hidden="true">2</span><h3>Você cadastra a rotina</h3>Quadras, professores com a comissão, turmas, planos e alunos. Cada aluno recebe o próprio acesso.</li>
+        <li><span class="n" aria-hidden="true">3</span><h3>A primeira cobrança sai</h3>Só aí começam os 30 dias de teste. Se ela demorar a sair, o teste vai até 60 dias depois do cadastro da arena.</li>
+      </ol>
+      <i class="rede" style="color:var(--color-night)"></i>
+    </section>
+
+    <section class="faixa f-areia" id="planos" aria-labelledby="t9">
+      <h2 id="t9" class="ds-text-h-section">Quanto custa. <em>Sem porcentagem por pagamento.</em></h2>
+      <div class="planos">
+        <article class="plano pro">
+          <h3>Pro</h3>
+          <p class="preco"><strong><small>R$</small>299</strong><span>por mês,<br>uma unidade</span></p>
+          <ul class="incl">
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Alunos sem limite</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Pix e cartão com baixa sozinha</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Turmas, presença e chamada</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Comissão e repasse</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Carteirinha e check-in de sócio</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Torneios com inscrição paga</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Treinos e evolução do aluno</li>
+            <li><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Caixa com planilha para baixar</li>
+          </ul>
+          <a class="ds-button" href="#contato">Ver minha arena</a>
+          <p style="margin-top:14px;font-size:16px">30 dias de teste a partir da primeira cobrança, com limite de 60 dias do cadastro. Sem cartão. Cancele quando quiser.</p>
+          <div class="nao"><h4>Ainda não faz</h4><p>Reserva avulsa de quadra, bar e estoque, nota fiscal e mensagem automática no WhatsApp.</p></div>
+        </article>
+        <div class="coluna">
+          <article class="plano premium">
+            <h3>Premium <span class="ex">Em breve</span></h3>
+            <p class="preco"><strong><small>R$</small>449</strong><span>por mês,<br>até 3 unidades</span></p>
+            <p>Tudo do Pro, com um acesso só para trocar de unidade e ver a soma das três. Cada uma mantém quadras, caixa e conta de recebimento separados.</p>
+          </article>
+          <div class="conta">
+            <h3>A conta inteira <span class="ex">Exemplo</span></h3>
+            <dl>
+              <div><dt>Plano Pro</dt><dd>R$ 299,00</dd></div>
+              <div><dt>Tarifa do Asaas, 100 Pix a R$ 1,99</dt><dd>R$ 199,00</dd></div>
+              <div class="soma"><dt>Total no mês</dt><dd>R$ 498,00</dd></div>
+            </dl>
+            <p>A tarifa do Asaas é por conta da arena, cobrada por ele a cada pagamento recebido. Valor de tabela em dezembro de 2026; cartão tem outra tarifa.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faixa f-areia faq" aria-labelledby="t10">
+      <div class="d48" style="align-items:start">
+        <h2 id="t10" class="ds-text-h-section">O que o dono <em>pergunta primeiro</em></h2>
+        <div>
+          <details open><summary>O dinheiro passa por vocês?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Não. Cai na conta Asaas da sua arena. Mesmo se a sua mensalidade com a gente atrasar, o aluno continua pagando e o dinheiro continua seu.</p></details>
+          <details><summary>Meu aluno precisa instalar alguma coisa?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Não. Ele abre o link no navegador do celular e paga. Se quiser, põe o ícone na tela inicial e usa como aplicativo.</p></details>
+          <details><summary>E quem só paga em dinheiro?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Você dá baixa na hora e escreve o motivo. Fica registrado quem recebeu, o valor entra no caixa e o Pix daquele mês é cancelado.</p></details>
+          <details><summary>E aluno menor de idade?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>O responsável recebe um link, autoriza e fica com a cobrança no nome dele. Antes disso, a matrícula não começa. O menor não vê valor nem paga.</p></details>
+          <details><summary>O professor vê quanto a arena fatura?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Não. Ele vê as próprias turmas, os alunos dele e o próprio fechamento.</p></details>
+          <details><summary>Aluno pagou depois do repasse. E a comissão?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Entra no próximo fechamento, marcada com o mês de origem. O professor não perde e você não refaz a conta.</p></details>
+          <details><summary>Serve para quais esportes?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Beach tennis, futevôlei, vôlei de praia e padel. Categorias e fundamentos avaliados são os que você escrever.</p></details>
+          <details><summary>Vocês cobram porcentagem?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Não. Você paga a mensalidade do plano. A tarifa de cada Pix ou cartão é do Asaas e sai da conta da arena.</p></details>
+          <details><summary>Se eu sair, levo meus dados?<svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg></summary><p>Leva, em planilha. O acesso continua até o fim do período já pago.</p></details>
+        </div>
+      </div>
+      <i class="rede" style="color:var(--color-bg)"></i>
+    </section>
+
+    <section class="faixa f-bola fim" id="contato" aria-labelledby="t11">
+      <h2 id="t11" class="ds-text-h-section">Traga a sua arena.</h2>
+      <p class="ds-text-lede lede">Conte o tamanho da arena e deixe um contato. A gente mostra o sistema com a sua rotina, não com uma apresentação.</p>
+      <form class="lead" id="lead" novalidate>
+        <div class="lead-grade">
+          <div class="campo c3"><label for="lead-nome">Seu nome</label><input id="lead-nome" name="nome" type="text" autocomplete="name" maxlength="80" required aria-describedby="erro-nome"><p class="erro" id="erro-nome" data-msg="Escreva o seu nome." hidden></p></div>
+          <div class="campo c3"><label for="lead-arena">Nome da arena</label><input id="lead-arena" name="arena" type="text" autocomplete="organization" maxlength="80" required aria-describedby="erro-arena"><p class="erro" id="erro-arena" data-msg="Escreva o nome da arena." hidden></p></div>
+          <div class="campo c4"><label for="lead-cidade">Cidade</label><input id="lead-cidade" name="cidade" type="text" autocomplete="address-level2" maxlength="80" required aria-describedby="erro-cidade"><p class="erro" id="erro-cidade" data-msg="Escreva a cidade." hidden></p></div>
+          <div class="campo c2"><label for="lead-uf">Estado</label><select id="lead-uf" name="uf" autocomplete="address-level1" required aria-describedby="erro-uf"><option value="">Escolha</option><option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option></select><p class="erro" id="erro-uf" data-msg="Escolha o estado." hidden></p></div>
+          <fieldset class="campo c6" aria-describedby="erro-quadras"><legend>Quantas quadras?</legend><div class="opcoes"><label><input type="radio" name="quadras" value="1_2" required><span><svg class="i" aria-hidden="true"><use href="#certo"/></svg>1 a 2</span></label><label><input type="radio" name="quadras" value="3_5" required><span><svg class="i" aria-hidden="true"><use href="#certo"/></svg>3 a 5</span></label><label><input type="radio" name="quadras" value="6_mais" required><span><svg class="i" aria-hidden="true"><use href="#certo"/></svg>6 ou mais</span></label></div><p class="erro" id="erro-quadras" data-msg="Escolha quantas quadras a arena tem." hidden></p></fieldset>
+          <fieldset class="campo c3"><legend>Por onde a gente responde?</legend><div class="opcoes"><label><input type="radio" name="tipo" value="whatsapp" checked><span><svg class="i" aria-hidden="true"><use href="#certo"/></svg>WhatsApp</span></label><label><input type="radio" name="tipo" value="email"><span><svg class="i" aria-hidden="true"><use href="#certo"/></svg>E-mail</span></label></div></fieldset>
+          <div class="campo c3"><label for="lead-contato">WhatsApp com DDD</label><input id="lead-contato" name="contato" type="tel" inputmode="tel" autocomplete="tel" maxlength="120" required aria-describedby="erro-contato"><p class="erro" id="erro-contato" hidden></p></div>
+        </div>
+        <p class="aviso-envio" role="alert" id="lead-aviso" hidden></p>
+        <div class="lead-fim"><button class="ds-button b-tinta" type="submit">Pedir demonstração</button><p>Usamos o seu contato só para responder a este pedido. Veja a <a href="#rodape">Política de Privacidade</a>.</p></div>
+      </form>
+      <div class="lead lead-ok" id="lead-ok" hidden><h3 tabindex="-1">Pedido recebido.</h3><p class="ds-text-lede" id="lead-ok-txt"></p><p><a href="#pix">Rever o Pix nas três telas</a></p></div>
+      <p class="cond"><b>R$ 299 por mês.</b> Teste de 30 dias, sem cartão.</p>
+    </section>
+
+    <footer class="rodape" id="rodape">
+      <div><img src="../../public/logo-horizontal-dark.svg" width="2665" height="512" alt="NxBaseline"><p>Gestão para arenas de beach tennis, futevôlei, vôlei de praia e padel. Um produto da Nexa.</p></div>
+      <div><a href="#pix">Pix na hora</a><a href="#professores">Professores</a><a href="#torneios">Torneios</a><a href="#planos">Planos</a></div>
+      <div><a href="#aulas">Entrar</a><a href="#rodape">Termos de uso</a><a href="#rodape">Privacidade</a></div>
+    </footer>
+  </main>
+</div>
+
+<!-- ==================== GESTOR: HOJE ==================== -->
+<div class="app g" id="hoje" data-tela data-app hidden>
+  <div class="menu-g"><div>
+    <img src="../../public/logo-horizontal-dark.svg" width="2665" height="512" alt="NxBaseline">
+    <p class="arena">Arena Exemplo<small>4 quadras</small></p>
+    <nav aria-label="Painel do gestor">
+      <a href="#hoje" aria-current="page"><svg class="i" aria-hidden="true"><use href="#hoje-i"/></svg>Hoje</a>
+      <h2>Pessoas</h2><a href="#hoje">Alunos</a><a href="#hoje">Professores</a><a href="#hoje">Sócios</a>
+      <h2>Quadra</h2><a href="#hoje">Turmas e agenda</a><a href="#hoje">Treinos e evolução</a>
+      <h2>Dinheiro</h2><a href="#hoje">Cobranças</a><a href="#hoje">Caixa</a><a href="#hoje">Repasses</a>
+      <h2>Torneios</h2><a href="#hoje">Torneios</a>
+    </nav>
+  </div></div>
+  <main class="corpo">
+    <div class="cabeca"><div><h1>Sexta, 12 de março</h1><p class="sub">8 aulas hoje, 4 pessoas para cobrar. <span class="ex">Exemplo</span></p></div><button class="ds-button" type="button">Matricular aluno</button></div>
+    <dl class="placar">
+      <div class="grande"><dt>Recebido em março</dt><dd>R$ 24.750</dd><dd style="all:unset"><p>99 mensalidades pagas</p></dd></div>
+      <div><dt>A receber</dt><dd>R$ 4.500</dd><dd style="all:unset"><p><svg class="i" aria-hidden="true"><use href="#relogio"/></svg> 18 a vencer</p></dd></div>
+      <div><dt>Atrasado</dt><dd>R$ 1.000</dd><dd style="all:unset"><p><svg class="i" aria-hidden="true"><use href="#alerta"/></svg> 4 alunos</p></dd></div>
+    </dl>
+    <div class="g-grade">
+      <div class="g-lado">
+      <section class="bloco" aria-labelledby="g1">
+        <header><h2 id="g1">Aulas de hoje por quadra</h2><a href="#hoje">Ver agenda</a></header>
+        <div class="agenda">
+          <span class="h" style="grid-column:2">7h</span><span class="h" style="grid-column:3">8h</span><span class="h" style="grid-column:4">17h</span><span class="h" style="grid-column:5">18h</span><span class="h" style="grid-column:6">19h</span><span class="h" style="grid-column:7">20h</span>
+          <span class="q" style="grid-row:2">Quadra 1</span><i class="fundo" style="grid-row:2"></i>
+          <span class="q" style="grid-row:3">Quadra 2</span><i class="fundo" style="grid-row:3"></i>
+          <span class="q" style="grid-row:4">Quadra 3</span><i class="fundo" style="grid-row:4"></i>
+          <span class="q" style="grid-row:5">Quadra 4</span><i class="fundo" style="grid-row:5"></i>
+          <div class="aula" style="grid-area:2/2"><b>7h</b><span class="onde">Quadra 1, </span>Iniciante com Lívia<br>6 vão</div>
+          <div class="aula" style="grid-area:3/3"><b>8h</b><span class="onde">Quadra 2, </span>Adulto com Lívia<br>4 vão</div>
+          <div class="aula agora" style="grid-area:2/4"><b>17h, agora</b><span class="onde">Quadra 1, </span>Kids com Lívia<br>7 vão</div>
+          <div class="aula" style="grid-area:4/4"><b>17h</b><span class="onde">Quadra 3, </span>Iniciante com Caio<br>5 vão</div>
+          <div class="aula" style="grid-area:3/5"><b>18h</b><span class="onde">Quadra 2, </span>Intermediário com Caio<br>5 vão, 2 sem resposta</div>
+          <div class="aula" style="grid-area:2/6"><b>19h</b><span class="onde">Quadra 1, </span>Avançado com Caio<br>8 vão</div>
+          <div class="aula" style="grid-area:4/6"><b>19h</b><span class="onde">Quadra 3, </span>Iniciante com Lívia<br>3 vão, 4 sem resposta</div>
+          <div class="aula" style="grid-area:3/7"><b>20h</b><span class="onde">Quadra 2, </span>Intermediário com Caio<br>6 vão</div>
+          <span class="livre" style="grid-area:5/2/6/8">Sem aula hoje</span>
+        </div>
+      </section>
+        <section class="bloco" aria-labelledby="g3">
+          <header><h2 id="g3">Entrou hoje</h2></header>
+          <ul class="linhas num">
+            <li><span><b>Duda Reis</b><small>Pix, 14h12</small></span><b>R$ 250,00</b></li>
+            <li><span><b>Helena Dutra</b><small>Sócia, cartão, 11h40</small></span><b>R$ 160,00</b></li>
+          </ul>
+        </section>
+      </div>
+      <div class="g-lado">
+        <section class="bloco" aria-labelledby="g2">
+          <header><h2 id="g2">Quem cobrar</h2><a href="#hoje">Ver cobranças</a></header>
+          <ul class="cobrar">
+            <li><div class="quem"><span><b>Theo Ramos</b><small>4x por semana, venceu dia 5</small></span><span class="valor">R$ 300,00</span></div><div class="acoes"><button class="ds-button b-linha" type="button">Copiar Pix</button><button class="ds-button b-linha" type="button">Dar baixa</button></div></li>
+            <li><div class="quem"><span><b>Sofia Prado</b><small>3x por semana, venceu dia 5</small></span><span class="valor">R$ 250,00</span></div><div class="acoes"><button class="ds-button b-linha" type="button">Copiar Pix</button><button class="ds-button b-linha" type="button">Dar baixa</button></div></li>
+            <li><div class="quem"><span><b>Igor Bastos</b><small>3x por semana, venceu dia 10</small></span><span class="valor">R$ 250,00</span></div><div class="acoes"><button class="ds-button b-linha" type="button">Copiar Pix</button><button class="ds-button b-linha" type="button">Dar baixa</button></div></li>
+            <li><div class="quem"><span><b>Lia Fontes</b><small>2x por semana, venceu dia 10</small></span><span class="valor">R$ 200,00</span></div><div class="acoes"><button class="ds-button b-linha" type="button">Copiar Pix</button><button class="ds-button b-linha" type="button">Dar baixa</button></div></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </main>
+  <nav class="abas baixo" aria-label="Painel do gestor">
+    <a href="#hoje" aria-current="page"><svg class="i" aria-hidden="true"><use href="#hoje-i"/></svg>Hoje</a>
+    <a href="#hoje"><svg class="i" aria-hidden="true"><use href="#gente"/></svg>Pessoas</a>
+    <a href="#hoje"><svg class="i" aria-hidden="true"><use href="#quadra-i"/></svg>Quadra</a>
+    <a href="#hoje"><svg class="i" aria-hidden="true"><use href="#dinheiro"/></svg>Dinheiro</a>
+    <a href="#hoje"><svg class="i" aria-hidden="true"><use href="#pontos"/></svg>Mais</a>
+  </nav>
+</div>
+
+<!-- ==================== ALUNO: MINHAS AULAS ==================== -->
+<div class="app" id="aulas" data-tela data-app hidden>
+  <header class="topo-app"><img class="marca" src="../../public/logo-dark.svg" width="512" height="512" alt="NxBaseline"><span class="arena">Arena Exemplo</span>
+    <nav class="abas baixo" aria-label="Aluno">
+      <a href="#aulas" aria-current="page"><svg class="i" aria-hidden="true"><use href="#hoje-i"/></svg>Aulas</a>
+      <a href="#aulas"><svg class="i" aria-hidden="true"><use href="#taca"/></svg>Torneios</a>
+      <a href="#aulas"><svg class="i" aria-hidden="true"><use href="#sino"/></svg>Avisos</a>
+      <a href="#aulas"><svg class="i" aria-hidden="true"><use href="#dinheiro"/></svg>Plano</a>
+      <a href="#aulas"><svg class="i" aria-hidden="true"><use href="#subida"/></svg>Evolução</a>
+    </nav>
+  </header>
+  <main class="dupla">
+    <div>
+      <h1>Minhas aulas</h1>
+      <p class="sub">Marina, sua próxima aula é hoje. <span class="ex">Exemplo</span></p>
+      <section class="proxima" aria-label="Próxima aula">
+        <div class="quando"><span>Hoje, 12 de março</span><strong>18h</strong></div>
+        <div class="info">
+          <div><b>Intermediário</b>Quadra 2, com Caio</div>
+          <div class="respostas" data-par role="group" aria-label="Você vai à aula de hoje, 18h?">
+            <button class="ds-answer" type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Vou</button>
+            <button class="ds-answer" type="button" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>Não vou</button>
+          </div>
+          <p class="aviso-resp" role="status">Responda até 18h, quando a aula começa.</p>
+        </div>
+      </section>
+      <h2 class="sec">Próximas em março</h2>
+      <ul class="aulas-lista">
+        <li><span class="dia">15<small>segunda</small></span><span><b>18h</b>, Quadra 2<br><span class="sub">Caio</span></span><span class="par" data-par role="group" aria-label="Segunda, 15"><button type="button" aria-pressed="true">Vou</button><button type="button" aria-pressed="false">Não vou</button></span></li>
+        <li><span class="dia">17<small>quarta</small></span><span><b>18h</b>, Quadra 2<br><span class="sub">Caio</span></span><span class="par" data-par role="group" aria-label="Quarta, 17"><button type="button" aria-pressed="false">Vou</button><button type="button" aria-pressed="true">Não vou</button></span></li>
+        <li><span class="dia">19<small>sexta</small></span><span><b>18h</b>, Quadra 2<br><span class="sub">Caio</span></span><span class="par" data-par role="group" aria-label="Sexta, 19"><button type="button" aria-pressed="false">Vou</button><button type="button" aria-pressed="false">Não vou</button></span></li>
+        <li><span class="dia">22<small>segunda</small></span><span><b>18h</b>, Quadra 2<br><span class="sub">Caio</span></span><span class="par" data-par role="group" aria-label="Segunda, 22"><button type="button" aria-pressed="false">Vou</button><button type="button" aria-pressed="false">Não vou</button></span></li>
+      </ul>
+      <details class="passadas"><summary><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16"/><path class="v" d="M12 4v16"/></svg>5 aulas que já passaram</summary>
+        <ul><li>Quarta, 10 de março<span>Presente</span></li><li>Segunda, 8 de março<span>Presente</span></li><li>Sexta, 5 de março<span>Avisou que não ia</span></li><li>Quarta, 3 de março<span>Presente</span></li><li>Segunda, 1º de março<span>Presente</span></li></ul>
+      </details>
+    </div>
+    <aside>
+      <section class="bloco" aria-labelledby="a1"><h2 id="a1">Mensalidade de março</h2><p class="valor">R$ 250,00</p><p><span class="ds-tag-due"><svg class="i" aria-hidden="true"><use href="#relogio"/></svg>Vence dia 15</span></p><p style="margin-top:16px"><button class="ds-button" type="button" style="width:100%">Pagar com Pix ou cartão</button></p></section>
+      <section class="bloco" aria-labelledby="a2"><h2 id="a2">Último aviso do Caio</h2><p style="margin-top:8px"><b>Treino de hoje: saque e devolução</b></p><p class="sub">Aquecimento de 10 minutos, saque no fundo e jogo reduzido. Leve água.</p></section>
+    </aside>
+  </main>
+</div>
+
+<!-- ==================== SÓCIO: CARTEIRINHA ==================== -->
+<div class="app" id="carteirinha" data-tela data-app hidden>
+  <header class="topo-app"><img class="marca" src="../../public/logo-dark.svg" width="512" height="512" alt="NxBaseline"><span class="arena">Arena Exemplo</span>
+    <nav class="abas baixo" aria-label="Sócio">
+      <a href="#carteirinha" aria-current="page"><svg class="i" aria-hidden="true"><use href="#cartao-i"/></svg>Carteirinha</a>
+      <a href="#carteirinha"><svg class="i" aria-hidden="true"><use href="#taca"/></svg>Torneios</a>
+      <a href="#carteirinha"><svg class="i" aria-hidden="true"><use href="#dinheiro"/></svg>Planos</a>
+    </nav>
+  </header>
+  <main class="dupla">
+    <div>
+      <h1 class="so-leitor">Carteirinha</h1>
+      <section class="cart cartao c-ok" data-cart="ok" style="margin-top:0">
+        <div class="linha" style="border:0;padding:0"><b>Carteirinha de sócio</b><span class="ex">Exemplo</span></div>
+        <div><p class="estado"><svg class="i" aria-hidden="true"><use href="#certo"/></svg>liberado</p><p class="frase">Pode entrar. Mensalidade de março paga.</p></div>
+        <div class="linha"><span><small>Sócia</small><span class="nome">Helena Dutra</span></span><span><small>Vale até</small><b>5 de abril</b></span></div>
+        <button class="ds-button b-tinta" type="button" id="checkin">Fazer check-in</button>
+      </section>
+      <section class="cart cartao c-nao" data-cart="nao" style="margin-top:0" hidden>
+        <div class="linha" style="border:0;padding:0"><b>Carteirinha de sócio</b><span class="ex">Exemplo</span></div>
+        <div><p class="estado"><svg class="i" aria-hidden="true"><use href="#xis"/></svg>bloqueado</p><p class="frase">A mensalidade de março venceu dia 5. Pague agora e a entrada libera assim que o Pix for confirmado.</p></div>
+        <div class="linha"><span><small>Sócia</small><span class="nome">Helena Dutra</span></span><span><small>Venceu em</small><b>5 de março</b></span></div>
+        <button class="ds-button" type="button">Pagar R$ 160,00</button>
+      </section>
+    </div>
+    <aside>
+      <section class="bloco" aria-labelledby="s1"><h2 id="s1">Suas entradas em março</h2><p class="sub" id="entradas">4 até agora</p>
+        <ul class="marcas" aria-label="Dias com check-in: 2, 6, 9 e 11 de março"><li>1</li><li class="foi">2</li><li>3</li><li>4</li><li>5</li><li class="foi">6</li><li>7</li><li>8</li><li class="foi">9</li><li>10</li><li class="foi">11</li><li class="hoje">12</li><li>13</li><li>14</li></ul></section>
+      <section class="bloco" aria-labelledby="s2"><h2 id="s2">Torneio com inscrição aberta</h2><p style="margin-top:8px"><b>Etapa de Verão, dupla feminina C</b></p><p class="sub">Sábado, 27 de março. Restam 3 vagas.</p><p style="margin-top:12px"><a class="ds-button b-linha" href="#carteirinha">Ver torneio</a></p></section>
+    </aside>
+  </main>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* telas da prévia */
+const temaBt = $('#tema'), estadoBt = $('#estado');
+function abrir() {
+  const h = location.hash.slice(1), alvo = h ? document.getElementById(h) : null;
+  const tela = alvo?.closest('[data-tela]') || $('#landing');
+  $$('[data-tela]').forEach(t => t.hidden = t !== tela);
+  $$('.previa a').forEach(a => a.hash === '#' + tela.id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  tema(escuro); $('#ver-form').hidden = tela.id !== 'landing'; temaBt.hidden = !tela.matches('[data-app]'); estadoBt.hidden = tela.id !== 'carteirinha';
+  if (alvo && alvo !== tela) alvo.scrollIntoView(); else scrollTo({ top: 0, behavior: 'instant' });
+  $('.lado').classList.remove('aberto'); $('.lado .menu').setAttribute('aria-expanded', false);
+}
+addEventListener('hashchange', abrir);
+/* data-theme fica no <html>, como no app; a landing não tem tema escuro */
+let escuro = false;
+const tema = sim => { escuro = sim; const app = !$('[data-app]:not([hidden])') ? false : sim; if (app) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme; temaBt.textContent = sim ? 'Tema claro' : 'Tema escuro'; };
+temaBt.onclick = () => tema(!escuro);
+const bloqueado = sim => { $('[data-cart=ok]').hidden = sim; $('[data-cart=nao]').hidden = !sim; estadoBt.textContent = sim ? 'Ver liberado' : 'Ver bloqueado'; };
+estadoBt.onclick = () => bloqueado($('[data-cart=nao]').hidden);
+const q = new URLSearchParams(location.search);
+if (q.has('escuro')) tema(true);
+if (q.has('bloqueado')) bloqueado(true);
+
+/* landing */
+$('.lado .menu').onclick = e => e.currentTarget.setAttribute('aria-expanded', $('.lado').classList.toggle('aberto'));
+const placar = $('[data-placar]');
+placar.innerHTML = [...placar.textContent].map(c => /\d/.test(c) ? `<span class="casa"><i style="--n:${c}">${[...'0123456789'].map(n => `<span>${n}</span>`).join('')}</i></span>` : c).join('');
+$$('.casa i').forEach((c, i) => c.style.transitionDelay = i * .12 + 's');
+if (!calmo) { placar.classList.add('zerado'); requestAnimationFrame(() => requestAnimationFrame(() => placar.classList.remove('zerado'))); }
+const vistos = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); vistos.unobserve(e.target); } }), { rootMargin: '0px 0px -20% 0px' });
+$$('[data-traco]').forEach(t => vistos.observe(t));
+const secoes = new IntersectionObserver(es => es.forEach(e => { const a = $(`.lado nav a[href="#${e.target.id}"]`); e.isIntersecting ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }), { rootMargin: '-45% 0px -50% 0px' });
+$$('.lado nav a').forEach(a => secoes.observe($(a.hash)));
+
+/* Um Pix, três telas */
+const tag = (cls, ic, txt) => `<span class="ds-tag-${cls} confirmar"><svg class="i" aria-hidden="true"><use href="#${ic}"/></svg>${txt}</span>`;
+const st = n => $(`[data-st=${n}]`), pagar = $('#pagar'), denovo = $('#de-novo'), fala = $('#demo-fala');
+function inicio() {
+  st('aluno').innerHTML = st('gestor').innerHTML = tag('due', 'relogio', 'Vence dia 15');
+  st('prof').innerHTML = tag('due', 'relogio', 'Aguardando pagamento');
+  $('[data-recebido]').textContent = 'R$ 24.750';
+  pagar.disabled = false; pagar.textContent = 'Pagar R$ 250,00'; denovo.hidden = true;
+}
+function voar(de, para) {
+  if (calmo) return Promise.resolve();
+  const base = $('#demo').getBoundingClientRect(), c = el => { const r = el.getBoundingClientRect(); return [r.left - base.left + r.width / 2, r.top - base.top + r.height / 2]; };
+  const [x1, y1] = c(de), [x2, y2] = c(para), alto = Math.min(y1, y2) - 70;
+  const quadros = Array.from({ length: 13 }, (_, i) => { const t = i / 12, u = 1 - t; return { opacity: 1, transform: `translate(${u * u * x1 + 2 * u * t * (x1 + x2) / 2 + t * t * x2}px, ${u * u * y1 + 2 * u * t * alto + t * t * y2}px)` }; });
+  return $('#bola').animate(quadros, { duration: 600, easing: 'ease-in-out' }).finished;
+}
+pagar.onclick = async () => {
+  pagar.disabled = true; pagar.textContent = 'Pago'; st('aluno').innerHTML = tag('paid', 'certo', 'Pago');
+  await voar(pagar, st('gestor'));
+  st('gestor').innerHTML = tag('paid', 'certo', 'Pago'); $('[data-recebido]').textContent = 'R$ 25.000';
+  await voar(st('gestor'), st('prof'));
+  st('prof').innerHTML = tag('paid', 'certo', 'Liberada');
+  fala.innerHTML = '<span class="ex">Exemplo</span> Marina pagou. O caixa subiu R$ 250,00 e a comissão do Caio foi liberada.';
+  denovo.hidden = false;
+};
+denovo.onclick = () => { inicio(); fala.innerHTML = '<span class="ex">Exemplo</span> Nenhuma cobrança é feita aqui.'; pagar.focus(); };
+inicio();
+
+/* formulário: nada sai desta página */
+const lead = $('#lead'), leadOk = $('#lead-ok'), leadBt = $('button', lead), leadAviso = $('#lead-aviso'), contato = $('#lead-contato');
+const AVISO = { offline: 'Sem internet. O que você escreveu continua aqui. Toque de novo quando a conexão voltar.', falhou: 'Não deu para enviar. O que você escreveu continua aqui. Tente de novo em alguns minutos.' };
+const email = () => lead.tipo.value === 'email';
+function estadoLead(e) {
+  lead.hidden = e === 'enviado'; leadOk.hidden = e !== 'enviado';
+  lead.toggleAttribute('aria-busy', e === 'enviando'); leadBt.disabled = e === 'enviando';
+  leadBt.textContent = e === 'enviando' ? 'Enviando' : 'Pedir demonstração';
+  leadAviso.hidden = !AVISO[e]; leadAviso.textContent = AVISO[e] || '';
+  if (e === 'enviado') $('#lead-ok-txt').innerHTML = `A equipe da NxBaseline responde no seu ${email() ? '<span style="white-space:nowrap">e-mail</span>' : 'WhatsApp'} em [prazo a confirmar].`;
+}
+function erroLead(id, msg) {
+  const p = $('#erro-' + id); p.hidden = !msg; p.innerHTML = msg ? '<svg class="i" aria-hidden="true"><use href="#alerta"/></svg>' + msg : '';
+  const c = $('#lead-' + id); if (c) msg ? c.setAttribute('aria-invalid', true) : c.removeAttribute('aria-invalid');
+  return !msg;
+}
+const checar = {
+  contato: () => email() ? (/^\S+@\S+\.\S{2,}$/.test(contato.value.trim()) ? '' : 'Confira o e-mail, como nome@arena.com.br.') : (/^\d{10,11}$/.test(contato.value.replace(/\D/g, '')) ? '' : 'Confira o número com DDD, como (11) 90000-0000.')
+};
+for (const id of ['nome', 'arena', 'cidade', 'uf', 'quadras']) checar[id] = () => lead[id].value.trim() ? '' : $('#erro-' + id).dataset.msg;
+lead.addEventListener('input', e => {
+  if (e.target.name === 'tipo') {
+    contato.type = email() ? 'email' : 'tel'; contato.inputMode = contato.type; contato.autocomplete = contato.type; contato.value = '';
+    $('label[for=lead-contato]').textContent = email() ? 'E-mail' : 'WhatsApp com DDD'; erroLead('contato', '');
+  } else if (!$('#erro-' + e.target.name).hidden) erroLead(e.target.name, checar[e.target.name]());
+});
+lead.addEventListener('submit', e => {
+  e.preventDefault(); if (leadBt.disabled) return;
+  const ruins = ['nome', 'arena', 'cidade', 'uf', 'quadras', 'contato'].filter(id => !erroLead(id, checar[id]()));
+  if (ruins.length) return ($('#lead-' + ruins[0]) || $(`[name=${ruins[0]}]`, lead)).focus();
+  estadoLead('enviando');
+  setTimeout(() => { estadoLead('enviado'); $('h3', leadOk).focus(); }, 1200);
+});
+function irForm() {
+  const destino = leadOk.hidden ? $('#lead-nome') : $('h3', leadOk);
+  $('#contato').scrollIntoView(); destino.focus({ preventScroll: true });
+}
+$$('a.ds-button[href="#contato"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); irForm(); }));
+const passos = ['normal', 'enviando', 'offline', 'falhou', 'enviado'];
+$('#ver-form').onclick = e => { const b = e.currentTarget, i = (+b.dataset.i + 1 || 1) % passos.length; b.dataset.i = i; b.textContent = 'Formulário: ' + passos[i]; estadoLead(passos[i]); $('#contato').scrollIntoView(); };
+
+/* app */
+$$('[data-par]').forEach(p => p.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $$('button', p).forEach(x => x.setAttribute('aria-pressed', x === b));
+  const av = p.parentElement.querySelector('.aviso-resp');
+  if (av) av.textContent = b.textContent.trim() === 'Vou' ? 'Presença confirmada. Dá para mudar até 18h.' : 'Falta avisada. Dá para mudar até 18h.';
+}));
+$('#checkin').onclick = e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Check-in feito às 17h42'; $('.marcas .hoje').classList.add('foi'); $('#entradas').textContent = '5 até agora'; };
+abrir();
+</script>
+</body>
+</html>

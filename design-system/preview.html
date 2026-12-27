@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NxBaseline — design system</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* NxBaseline — gerado por ds_build.py a partir de tokens.json. Não edite à mão. */
+:root {
+  --color-bg: #EEF4F3;
+  --color-bg-warm: #F4EAD5;
+  --color-surface: #FFFFFF;
+  --color-text: #0F2A2E;
+  --color-text-soft: #3F5A5E;
+  --color-text-muted: #58706F;
+  --color-border: #CFDCDA;
+  --color-ink: #0F2A2E;
+  --color-focus: #0C7486;
+  --color-brand: #0C7486;
+  --color-brand-deep: #0A4F5C;
+  --color-accent: #E8B422;
+  --color-accent-deep: #A87C06;
+  --color-accent-pale: #FBEFC6;
+  --color-night: #0F2A2E;
+  --color-night-2: #17393E;
+  --color-night-text: #A9C2C2;
+  --color-paid: #1B7A4B;
+  --color-paid-pale: #DDF1E5;
+  --color-late: #B23A1E;
+  --color-late-pale: #FBE4DD;
+  --font-display: 'Archivo', system-ui, sans-serif;
+  --font-body: 'Figtree', system-ui, sans-serif;
+  --text-score-size: clamp(88px, 13vw, 240px);
+  --text-score-line: 0.84;
+  --text-score-tracking: -0.02em;
+  --text-score-weight: 800;
+  --text-display-size: clamp(46px, 7vw, 128px);
+  --text-display-line: 0.94;
+  --text-display-tracking: -0.015em;
+  --text-display-weight: 800;
+  --text-h-section-size: clamp(36px, 4.6vw, 84px);
+  --text-h-section-line: 0.98;
+  --text-h-section-tracking: -0.015em;
+  --text-h-section-weight: 800;
+  --text-score-app-size: clamp(32px, 3vw, 44px);
+  --text-score-app-line: 1;
+  --text-score-app-tracking: -0.01em;
+  --text-score-app-weight: 800;
+  --text-h-card-size: 20px;
+  --text-h-card-line: 1.2;
+  --text-h-card-tracking: -0.005em;
+  --text-h-card-weight: 700;
+  --text-lede-size: clamp(18px, 1.5vw, 24px);
+  --text-lede-line: 1.5;
+  --text-lede-tracking: 0;
+  --text-lede-weight: 400;
+  --text-body-size: 17px;
+  --text-body-line: 1.55;
+  --text-body-tracking: 0;
+  --text-body-weight: 400;
+  --text-button-size: 17px;
+  --text-button-line: 1;
+  --text-button-tracking: 0;
+  --text-button-weight: 700;
+  --text-label-size: 14px;
+  --text-label-line: 1.4;
+  --text-label-tracking: 0;
+  --text-label-weight: 700;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 120px;
+  --radius-sm: 6px;
+  --radius-btn: 10px;
+  --radius-card: 14px;
+  --radius-panel: 20px;
+  --radius-pill: 999px;
+  --shadow-btn: 0 3px 0 #A87C06;
+  --shadow-btn-brand: 0 3px 0 #0A4F5C;
+  --shadow-card: 0 2px 0 #CFDCDA;
+  --shadow-pop: 6px 6px 0 #0F2A2E;
+  --shadow-pop-night: 6px 6px 0 #E8B422;
+  --border-rule: 1px solid var(--color-border);
+  --border-ink: 2px solid var(--color-ink);
+  --border-focus: 3px solid var(--color-focus);
+  --layout-side: clamp(220px, 21vw, 420px);
+  --layout-side-app: 248px;
+  --layout-edge: clamp(16px, 4vw, 80px);
+  --layout-section: clamp(50px, 6.3vw, 112px);
+  --layout-gap: clamp(24px, 5vw, 96px);
+  --layout-touch: 44px;
+  --focus-on-night: 3px solid #E8B422;
+  --focus-on-accent: 3px solid #0F2A2E;
+  --focus-on-late: 3px solid #FFFFFF;
+  --breakpoint-min: 360px;
+  --breakpoint-sm: 560px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1440px;
+  --dur-press: 0.08s;
+  --dur-fast: 0.15s;
+  --dur-enter: 0.24s;
+  --dur-draw: 0.5s;
+  --dur-scene: 0.7s;
+  --dur-score: 1.6s;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-ball: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --stagger-item: 0.05s;
+  --stagger-digit: 0.12s;
+}
+
+/* tema: dark */
+[data-theme="dark"] {
+  --color-bg: #0F2A2E;
+  --color-bg-warm: #17393E;
+  --color-surface: #17393E;
+  --color-text: #EEF4F3;
+  --color-text-soft: #A9C2C2;
+  --color-text-muted: #A9C2C2;
+  --color-border: #2C5157;
+  --color-ink: #A9C2C2;
+  --color-focus: #7FD0DC;
+  --color-brand: #7FD0DC;
+  --color-accent-pale: #3A3A1E;
+  --color-paid: #6FD8A0;
+  --color-paid-pale: #173F33;
+  --color-late: #FF9A7A;
+  --color-late-pale: #43271F;
+  --shadow-card: 0 2px 0 #0A1F22;
+  --shadow-pop: 6px 6px 0 #E8B422;
+}
+
+@keyframes ds-afundar { 0%,100% { transform: none } 40%,60% { transform: translateY(2px) } }
+@keyframes ds-traco { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
+@keyframes ds-confirmar { from { opacity: .4; transform: translateY(4px) } to { opacity: 1; transform: none } }
+@keyframes ds-bola { 0% { transform: translate(-80px, 0) } 50% { transform: translate(0, -28px) } 100% { transform: translate(80px, 0) } }
+
+.ds-text-score { font-family: var(--font-display); font-size: var(--text-score-size); line-height: var(--text-score-line); letter-spacing: var(--text-score-tracking); font-weight: var(--text-score-weight); font-stretch: 62%; }
+.ds-text-display { font-family: var(--font-display); font-size: var(--text-display-size); line-height: var(--text-display-line); letter-spacing: var(--text-display-tracking); font-weight: var(--text-display-weight); font-stretch: 68%; }
+.ds-text-h-section { font-family: var(--font-display); font-size: var(--text-h-section-size); line-height: var(--text-h-section-line); letter-spacing: var(--text-h-section-tracking); font-weight: var(--text-h-section-weight); font-stretch: 75%; }
+.ds-text-score-app { font-family: var(--font-display); font-size: var(--text-score-app-size); line-height: var(--text-score-app-line); letter-spacing: var(--text-score-app-tracking); font-weight: var(--text-score-app-weight); font-stretch: 75%; }
+.ds-text-h-card { font-family: var(--font-display); font-size: var(--text-h-card-size); line-height: var(--text-h-card-line); letter-spacing: var(--text-h-card-tracking); font-weight: var(--text-h-card-weight); font-stretch: 90%; }
+.ds-text-lede { font-family: var(--font-body); font-size: var(--text-lede-size); line-height: var(--text-lede-line); letter-spacing: var(--text-lede-tracking); font-weight: var(--text-lede-weight); }
+.ds-text-body { font-family: var(--font-body); font-size: var(--text-body-size); line-height: var(--text-body-line); letter-spacing: var(--text-body-tracking); font-weight: var(--text-body-weight); }
+.ds-text-button { font-family: var(--font-body); font-size: var(--text-button-size); line-height: var(--text-button-line); letter-spacing: var(--text-button-tracking); font-weight: var(--text-button-weight); }
+.ds-text-label { font-family: var(--font-body); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--text-label-tracking); font-weight: var(--text-label-weight); }
+
+.ds-button { font-family: var(--font-body); font-size: var(--text-button-size); line-height: var(--text-button-line); letter-spacing: var(--text-button-tracking); font-weight: var(--text-button-weight); display: inline-flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 22px; border: 0; border-radius: var(--radius-btn); background: var(--color-accent); color: #0F2A2E; box-shadow: var(--shadow-btn); cursor: pointer; transition: transform 80ms, box-shadow 80ms, background-color .15s; }
+.ds-button:hover { background: #F2C443; }
+.ds-button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--color-accent-deep); }
+.ds-button:focus-visible { outline: var(--border-focus); outline-offset: 3px; }
+.ds-button-brand { font-family: var(--font-body); font-size: var(--text-button-size); line-height: var(--text-button-line); letter-spacing: var(--text-button-tracking); font-weight: var(--text-button-weight); min-height: 50px; padding: 0 22px; border: 0; border-radius: var(--radius-btn); background: #0C7486; color: #fff; box-shadow: var(--shadow-btn-brand); cursor: pointer; }
+.ds-button-brand:hover { background: #0A6677; }
+.ds-answer { font-family: var(--font-display); font-size: var(--text-h-card-size); line-height: var(--text-h-card-line); letter-spacing: var(--text-h-card-tracking); font-weight: var(--text-h-card-weight); font-stretch: 90%; min-height: 56px; min-width: 130px; border: 2px solid var(--color-text); border-radius: var(--radius-btn); background: var(--color-surface); color: var(--color-text); box-shadow: 0 3px 0 var(--color-text); cursor: pointer; }
+.ds-answer:hover { background: var(--color-accent-pale); }
+.ds-score-tile { font-family: var(--font-display); font-size: var(--text-score-app-size); line-height: var(--text-score-app-line); letter-spacing: var(--text-score-app-tracking); font-weight: var(--text-score-app-weight); font-stretch: 75%; display: inline-block; background: var(--color-night); color: var(--color-accent); border-radius: var(--radius-card); padding: 18px 22px; font-variant-numeric: tabular-nums; }
+.ds-tag-paid { font-family: var(--font-body); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--text-label-tracking); font-weight: var(--text-label-weight); display: inline-flex; gap: 6px; padding: 5px 10px; border-radius: var(--radius-pill); background: var(--color-paid-pale); color: var(--color-paid); }
+.ds-tag-due { font-family: var(--font-body); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--text-label-tracking); font-weight: var(--text-label-weight); display: inline-flex; gap: 6px; padding: 5px 10px; border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text-soft); box-shadow: inset 0 0 0 1px var(--color-border); }
+.ds-tag-late { font-family: var(--font-body); font-size: var(--text-label-size); line-height: var(--text-label-line); letter-spacing: var(--text-label-tracking); font-weight: var(--text-label-weight); display: inline-flex; gap: 6px; padding: 5px 10px; border-radius: var(--radius-pill); background: var(--color-late-pale); color: var(--color-late); }
+.ds-rede { height: 32px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='32'%3E%3Cpath d='M0 0h16v7H0z'/%3E%3Cpath d='M0 15h16M0 23h16M0 31h16M8 7v25' stroke='%23000' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='32'%3E%3Cpath d='M0 0h16v7H0z'/%3E%3Cpath d='M0 15h16M0 23h16M0 31h16M8 7v25' stroke='%23000' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") repeat-x; }
+.ds-match { font-family: var(--font-display); font-size: var(--text-h-card-size); line-height: var(--text-h-card-line); letter-spacing: var(--text-h-card-tracking); font-weight: var(--text-h-card-weight); font-stretch: 90%; display: grid; grid-template-columns: 1fr auto; gap: 2px 24px; max-width: 340px; padding: 16px 18px; background: var(--color-brand-deep); color: #fff; border-radius: var(--radius-card); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---- página-espécime (não faz parte do sistema) ---- */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body, system-ui); }
+main { padding: 48px 5vw 96px; max-width: 1500px; margin: 0 auto; }
+section { padding: 56px 0; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+h2.k { font: 500 11px/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; opacity: .6; margin: 0 0 28px; }
+code { font: 12px/1.5 var(--font-mono, ui-monospace, monospace); opacity: .7; }
+em { font-style: normal; font-size: 12px; opacity: .55; display: block; }
+figure { margin: 0; } ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; }
+.sw .chip { height: 96px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.sw figcaption, figcaption { display: grid; gap: 2px; margin-top: 8px; font-size: 13px; } .sw span { font-size: 11px; opacity: .6; }
+.ty { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px dashed color-mix(in srgb, currentColor 12%, transparent); overflow: hidden; }
+.lab { display: grid; gap: 4px; font-size: 13px; align-content: start; }
+.row { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 16px; padding: 5px 0; } .row i { display: block; height: 12px; background: var(--color-accent, currentColor); min-width: 1px; }
+.rbox { width: 100%; aspect-ratio: 3/2; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
+.sbox { width: 100%; aspect-ratio: 3/2; background: var(--color-surface, var(--color-bg)); border-radius: var(--radius-m, 8px); }
+.track { padding: 10px 0; cursor: pointer; } .rail { height: 28px; margin-top: 6px; position: relative; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.rail i { position: absolute; left: 0; bottom: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--color-accent, currentColor); transition: left var(--dur-score); }
+.go .rail i { left: calc(100% - 20px); }
+.comp { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 24px; padding: 28px 0; border-bottom: 1px dashed color-mix(in srgb, currentColor 12%, transparent); }
+.stage { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 5vw; } @media (max-width: 800px) { .two, .ty, .comp { grid-template-columns: 1fr; } }
+header p { max-width: 70ch; opacity: .75; line-height: 1.6; }
+.logo { display: inline-flex; padding: 28px 36px; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 8px; } .logo img { height: 64px; width: auto; max-width: 100%; display: block; }
+.tag { font-size: 1.25rem; max-width: 46ch; } .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 32px; margin-top: 28px; } .cols li { font-size: 14px; line-height: 1.5; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 10px 14px 10px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; } th { font: 500 11px/1 var(--font-mono, ui-monospace, monospace); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+.an { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(260px, 1.2fr); gap: 32px; padding: 26px 0; border-bottom: 1px dashed color-mix(in srgb, currentColor 12%, transparent); } .an p { margin: 8px 0 12px; font-size: 14px; line-height: 1.55; opacity: .85; } .an li { font-size: 13px; }
+.demo { height: 150px; display: grid; place-items: center; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 8px; cursor: pointer; overflow: hidden; margin-bottom: 12px; }
+.demo i { width: 72px; height: 72px; border-radius: var(--radius-m, var(--radius-md, 10px)); background: var(--color-accent, currentColor); display: block; }
+pre { margin: 0; padding: 14px; font: 12px/1.55 var(--font-mono, ui-monospace, monospace); background: color-mix(in srgb, currentColor 7%, transparent); border-radius: 8px; overflow: auto; white-space: pre-wrap; }
+.tg { font: 500 12px/1 var(--font-mono, ui-monospace, monospace); padding: 9px 12px; border: 1px solid currentColor; background: none; color: inherit; border-radius: 6px; cursor: pointer; margin: 0 8px 8px 0; }
+@media (max-width: 800px) { .an { grid-template-columns: 1fr; } }
+</style></head><body><main>
+<header><h2 class="k">Design system, direção aprovada em 2026-12-27 · Briefing v1.0 + estudos de FC88 e Kizupi · 2026-12-27</h2>
+<div class="ds-text-score">NxBaseline</div>
+<p>A página é uma quadra: lateral fixa na cor da bola, números de placar, faixas inteiras de cor emendadas por uma rede e botões que afundam. O app usa as mesmas peças em volume baixo.</p>
+<div class="two"><div><h2 class="k">Princípios</h2><ul><li>A bola é a ação: amarelo só em ação principal, placar e destaque. Nunca em status.</li><li>Placar é número: dinheiro, vaga, jogo e contagem usam a mesma letra condensada.</li><li>Uma faixa, uma ideia: título em duas partes, texto e uma prova do produto.</li><li>O que se clica tem base sólida de 3px e afunda 2px.</li><li>A prancheta explica: seta, risco e círculo só na landing, um por seção.</li></ul></div><div><h2 class="k">Grau de confiança</h2><ul><li><b>cor</b> 4 cores do briefing + tons propostos</li><li><b>tipografia</b> famílias do briefing</li><li><b>motion</b> adaptado das medições dos dois estudos</li></ul><ul style="margin-top:14px"><li>Contraste calculado em todos os pares usados.</li><li>Nenhum arquivo, texto, fonte paga ou desenho de FC88 e Kizupi foi usado.</li></ul></div></div></header>
+
+<section><h2 class="k">Cor</h2><div class="grid"><figure class="sw"><div class="chip" style="background:#EEF4F3"></div><figcaption><b>bg</b><code>#EEF4F3</code><em>Areia clara (briefing)</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#F4EAD5"></div><figcaption><b>bg-warm</b><code>#F4EAD5</code><span>1.07:1 s/ fundo</span><em>Areia quente, proposta · faixa alternada da landing</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#FFFFFF"></div><figcaption><b>surface</b><code>#FFFFFF</code><span>1.11:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#0F2A2E"></div><figcaption><b>text</b><code>#0F2A2E</code><span>13.57:1 s/ fundo</span><em>Petróleo (briefing) · 13,57:1 sobre bg</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#3F5A5E"></div><figcaption><b>text-soft</b><code>#3F5A5E</code><span>6.66:1 s/ fundo</span><em>6,66:1</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#58706F"></div><figcaption><b>text-muted</b><code>#58706F</code><span>4.76:1 s/ fundo</span><em>4,76:1 sobre bg; não usar sobre bg-warm</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#CFDCDA"></div><figcaption><b>border</b><code>#CFDCDA</code><span>1.27:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#0F2A2E"></div><figcaption><b>ink</b><code>#0F2A2E</code><span>13.57:1 s/ fundo</span><em>contorno forte de 2px</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#0C7486"></div><figcaption><b>focus</b><code>#0C7486</code><span>4.89:1 s/ fundo</span><em>anel de foco sobre fundo claro; nos outros fundos, ver o grupo focus</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#0C7486"></div><figcaption><b>brand</b><code>#0C7486</code><span>4.89:1 s/ fundo</span><em>Mar (briefing) · link, seleção, gráfico, foco</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#0A4F5C"></div><figcaption><b>brand-deep</b><code>#0A4F5C</code><span>8.26:1 s/ fundo</span><em>faixa e base de botão Mar</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#E8B422"></div><figcaption><b>accent</b><code>#E8B422</code><span>1.72:1 s/ fundo</span><em>Bola (briefing) · ação principal e placar</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#A87C06"></div><figcaption><b>accent-deep</b><code>#A87C06</code><span>3.4:1 s/ fundo</span><em>base do botão Bola</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#FBEFC6"></div><figcaption><b>accent-pale</b><code>#FBEFC6</code><span>1.03:1 s/ fundo</span><em>hover e fundo de destaque</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#0F2A2E"></div><figcaption><b>night</b><code>#0F2A2E</code><span>13.57:1 s/ fundo</span><em>faixa escura</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#17393E"></div><figcaption><b>night-2</b><code>#17393E</code><span>11.16:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#A9C2C2"></div><figcaption><b>night-text</b><code>#A9C2C2</code><span>1.69:1 s/ fundo</span><em>8,04:1 sobre night</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#1B7A4B"></div><figcaption><b>paid</b><code>#1B7A4B</code><span>4.8:1 s/ fundo</span><em>pago, presente, liberado</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#DDF1E5"></div><figcaption><b>paid-pale</b><code>#DDF1E5</code><span>1.06:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#B23A1E"></div><figcaption><b>late</b><code>#B23A1E</code><span>5.37:1 s/ fundo</span><em>atrasado, bloqueado, erro</em></figcaption></figure><figure class="sw"><div class="chip" style="background:#FBE4DD"></div><figcaption><b>late-pale</b><code>#FBE4DD</code><span>1.09:1 s/ fundo</span></figcaption></figure></div><h2 class="k" style="margin-top:36px">Tema dark · <code>[data-theme=&quot;dark&quot;]</code></h2><div class="grid"><figure class="sw"><div class="chip" style="background:#0F2A2E"></div><figcaption><b>bg</b><code>#0F2A2E</code></figcaption></figure><figure class="sw"><div class="chip" style="background:#17393E"></div><figcaption><b>bg-warm</b><code>#17393E</code><span>1.22:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#17393E"></div><figcaption><b>surface</b><code>#17393E</code><span>1.22:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#EEF4F3"></div><figcaption><b>text</b><code>#EEF4F3</code><span>13.57:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#A9C2C2"></div><figcaption><b>text-soft</b><code>#A9C2C2</code><span>8.04:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#A9C2C2"></div><figcaption><b>text-muted</b><code>#A9C2C2</code><span>8.04:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#2C5157"></div><figcaption><b>border</b><code>#2C5157</code><span>1.74:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#A9C2C2"></div><figcaption><b>ink</b><code>#A9C2C2</code><span>8.04:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#7FD0DC"></div><figcaption><b>focus</b><code>#7FD0DC</code><span>8.6:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#7FD0DC"></div><figcaption><b>brand</b><code>#7FD0DC</code><span>8.6:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#3A3A1E"></div><figcaption><b>accent-pale</b><code>#3A3A1E</code><span>1.3:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#6FD8A0"></div><figcaption><b>paid</b><code>#6FD8A0</code><span>8.63:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#173F33"></div><figcaption><b>paid-pale</b><code>#173F33</code><span>1.29:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#FF9A7A"></div><figcaption><b>late</b><code>#FF9A7A</code><span>7.3:1 s/ fundo</span></figcaption></figure><figure class="sw"><div class="chip" style="background:#43271F"></div><figcaption><b>late-pale</b><code>#43271F</code><span>1.11:1 s/ fundo</span></figcaption></figure></div><p style="margin-top:24px"><button class="tg" data-kind="attr" data-a="data-theme" data-b="dark">alternar tema dark</button></p></section>
+<section><h2 class="k">Tipografia</h2><ul style="margin-bottom:24px"><li><b>display</b> <code>&#x27;Archivo&#x27;, system-ui, sans-serif</code> <em>um arquivo variável faz placar (62%), título (75%) e rótulo (100%)</em></li><li><b>body</b> <code>&#x27;Figtree&#x27;, system-ui, sans-serif</code> <em></em></li></ul><div class="ty"><div class="lab"><b>score</b><code>clamp(88px, 13vw, 240px) · lh 0.84 · ls -0.02em · 800 · display</code><em>placar da landing</em></div><div class="ds-text-score">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>display</b><code>clamp(46px, 7vw, 128px) · lh 0.94 · ls -0.015em · 800 · display</code><em>título do topo</em></div><div class="ds-text-display">O mês inteiro numa tela.</div></div><div class="ty"><div class="lab"><b>h-section</b><code>clamp(36px, 4.6vw, 84px) · lh 0.98 · ls -0.015em · 800 · display</code></div><div class="ds-text-h-section">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>score-app</b><code>clamp(32px, 3vw, 44px) · lh 1 · ls -0.01em · 800 · display</code><em>números do painel, algarismos tabulares</em></div><div class="ds-text-score-app">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>h-card</b><code>20px · lh 1.2 · ls -0.005em · 700 · display</code></div><div class="ds-text-h-card">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>lede</b><code>clamp(18px, 1.5vw, 24px) · lh 1.5 · ls 0 · 400 · body</code></div><div class="ds-text-lede">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>body</b><code>17px · lh 1.55 · ls 0 · 400 · body</code><em>app: 16px</em></div><div class="ds-text-body">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>button</b><code>17px · lh 1 · ls 0 · 700 · body</code></div><div class="ds-text-button">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div><div class="ty"><div class="lab"><b>label</b><code>14px · lh 1.4 · ls 0 · 700 · body</code></div><div class="ds-text-label">Aluno paga pelo Pix e a baixa entra sozinha no caixa</div></div></section>
+<section class="two"><div><h2 class="k">Espaço</h2><div class="row"><code>1 · 4px</code><i style="width:var(--space-1)"></i></div><div class="row"><code>2 · 8px</code><i style="width:var(--space-2)"></i></div><div class="row"><code>3 · 12px</code><i style="width:var(--space-3)"></i></div><div class="row"><code>4 · 16px</code><i style="width:var(--space-4)"></i></div><div class="row"><code>5 · 24px</code><i style="width:var(--space-5)"></i></div><div class="row"><code>6 · 32px</code><i style="width:var(--space-6)"></i></div><div class="row"><code>7 · 48px</code><i style="width:var(--space-7)"></i></div><div class="row"><code>8 · 72px</code><i style="width:var(--space-8)"></i></div><div class="row"><code>9 · 120px</code><i style="width:var(--space-9)"></i></div></div><div><h2 class="k">Layout</h2><ul><li><b>side</b> <code>clamp(220px, 21vw, 420px)</code> <em>lateral fixa da landing</em></li><li><b>side-app</b> <code>248px</code></li><li><b>edge</b> <code>clamp(16px, 4vw, 80px)</code></li><li><b>section</b> <code>clamp(50px, 6.3vw, 112px)</code> <em>respiro no alto e embaixo de cada faixa</em></li><li><b>gap</b> <code>clamp(24px, 5vw, 96px)</code></li><li><b>touch</b> <code>44px</code></li></ul></div></section>
+<section class="two"><div><h2 class="k">Raio</h2><div class="grid"><figure><div class="rbox" style="border-radius:var(--radius-sm)"></div><figcaption><b>sm</b><code>6px</code></figcaption></figure><figure><div class="rbox" style="border-radius:var(--radius-btn)"></div><figcaption><b>btn</b><code>10px</code></figcaption></figure><figure><div class="rbox" style="border-radius:var(--radius-card)"></div><figcaption><b>card</b><code>14px</code></figcaption></figure><figure><div class="rbox" style="border-radius:var(--radius-panel)"></div><figcaption><b>panel</b><code>20px</code></figcaption></figure><figure><div class="rbox" style="border-radius:var(--radius-pill)"></div><figcaption><b>pill</b><code>999px</code></figcaption></figure></div></div><div><h2 class="k">Sombra / elevação</h2><div class="grid"><figure><div class="sbox" style="box-shadow:var(--shadow-btn)"></div><figcaption><b>btn</b></figcaption></figure><figure><div class="sbox" style="box-shadow:var(--shadow-btn-brand)"></div><figcaption><b>btn-brand</b></figcaption></figure><figure><div class="sbox" style="box-shadow:var(--shadow-card)"></div><figcaption><b>card</b></figcaption></figure><figure><div class="sbox" style="box-shadow:var(--shadow-pop)"></div><figcaption><b>pop</b></figcaption></figure><figure><div class="sbox" style="box-shadow:var(--shadow-pop-night)"></div><figcaption><b>pop-night</b></figcaption></figure></div></div></section>
+<section><h2 class="k">Motion — clique numa curva para repetir</h2><div class="two"><div id="mo"><div class="track"><code>out · cubic-bezier(0.22, 0.8, 0.3, 1) · gsap power3.out</code><div class="rail"><i style="transition-timing-function:var(--ease-out)"></i></div></div><div class="track"><code>inout · cubic-bezier(0.65, 0, 0.35, 1) · gsap power3.inOut</code><div class="rail"><i style="transition-timing-function:var(--ease-inout)"></i></div></div><div class="track"><code>ball · cubic-bezier(0.34, 1.4, 0.64, 1) · gsap back.out(1.4)</code><div class="rail"><i style="transition-timing-function:var(--ease-ball)"></i></div></div></div><div><ul><li><b>press</b> <code>0.08s</code> <em>toque</em></li><li><b>fast</b> <code>0.15s</code> <em>cor e estado; teto do app para resposta</em></li><li><b>enter</b> <code>0.24s</code> <em>conteúdo novo; teto do app para entrada</em></li><li><b>draw</b> <code>0.5s</code> <em>traço da prancheta, só landing</em></li><li><b>scene</b> <code>0.7s</code> <em>menu e acordeão, só landing</em></li><li><b>score</b> <code>1.6s</code> <em>placar girando, só landing</em></li><li><b>stagger item</b> <code>0.05s</code></li><li><b>stagger digit</b> <code>0.12s</code></li></ul>
+<p><code>scroll: {&quot;smooth&quot;: &quot;Lenis só na landing&quot;, &quot;lerp&quot;: &quot;0.14&quot;}</code></p></div></div></section>
+<section><h2 class="k">Catálogo de animações — clique numa demonstração para repetir</h2><article class="an"><div><div class="lab"><b>afundar</b><em>interação · landing e app</em></div><p>o botão desce na própria base</p><ul><li><b>gatilho</b> <code>:active</code></li><li><b>alvo</b> <code>.btn</code></li><li><b>duração</b> <code>80ms</code></li><li><b>easing</b> <code>linear</code></li><li><b>feito com</b> <code>CSS</code></li><li><b>fonte</b> <code>adaptado do Kizupi</code></li></ul></div><div><div class="demo" data-anim="ds-afundar .5s ease both"><i></i></div><pre>.btn{box-shadow:0 3px 0 var(--base);transition:transform 80ms,box-shadow 80ms}.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--base)}</pre></div></article><article class="an"><div><div class="lab"><b>prancheta</b><em>rolagem · landing</em></div><p>seta, risco ou círculo desenhado como o professor na prancheta</p><ul><li><b>gatilho</b> <code>alvo a 80% da tela, uma vez</code></li><li><b>alvo</b> <code>[data-traco]</code></li><li><b>duração</b> <code>500ms</code></li><li><b>easing</b> <code>cubic-bezier(0.65, 0, 0.35, 1)</code></li><li><b>feito com</b> <code>CSS + IntersectionObserver</code></li><li><b>fonte</b> <code>adaptado do FC88</code></li></ul></div><div><div class="demo" data-anim="ds-traco .5s var(--ease-inout) both"><i></i></div><pre>[data-traco]{clip-path:inset(0 100% 0 0)}[data-traco].visto{clip-path:inset(0);transition:clip-path .5s var(--ease-inout)}</pre></div></article><article class="an"><div><div class="lab"><b>confirmar</b><em>estado · app</em></div><p>pagamento ou presença confirmada assenta no lugar</p><ul><li><b>gatilho</b> <code>resposta do servidor</code></li><li><b>alvo</b> <code>.status</code></li><li><b>duração</b> <code>240ms</code></li><li><b>easing</b> <code>cubic-bezier(0.22, 0.8, 0.3, 1)</code></li><li><b>feito com</b> <code>CSS</code></li><li><b>fonte</b> <code>adaptado do Kizupi (pop)</code></li></ul></div><div><div class="demo" data-anim="ds-confirmar .24s var(--ease-out) both"><i></i></div><pre>el.classList.add(&#x27;confirmar&#x27;)</pre></div></article><article class="an"><div><div class="lab"><b>bola</b><em>demonstração · landing</em></div><p>a bola cruza a rede e leva o pagamento do aluno para o gestor</p><ul><li><b>gatilho</b> <code>botão Pagar da demonstração</code></li><li><b>alvo</b> <code>.bola</code></li><li><b>duração</b> <code>600ms</code></li><li><b>easing</b> <code>cubic-bezier(0.34, 1.4, 0.64, 1)</code></li><li><b>feito com</b> <code>CSS</code></li><li><b>fonte</b> <code>nossa</code></li></ul></div><div><div class="demo" data-anim="ds-bola .6s ease-in-out both"><i></i></div><pre>offset-path: path(&#x27;M0 60 Q 160 -40 320 60&#x27;); animation: voar .6s var(--ease-ball)</pre></div></article></section>
+<section><h2 class="k">Componentes</h2><div class="comp"><div class="lab"><b>button</b><em>ação principal, uma por tela</em></div><div class="stage"><button class="ds-button">Ver minha arena</button></div></div><div class="comp"><div class="lab"><b>button-brand</b><em>ação secundária forte</em></div><div class="stage"><button class="ds-button-brand">Registrar repasse</button></div></div><div class="comp"><div class="lab"><b>answer</b><em>presença do aluno</em></div><div class="stage"><button class="ds-answer">Vou</button> <button class="ds-answer">Não vou</button></div></div><div class="comp"><div class="lab"><b>score-tile</b><em>valor de exemplo</em></div><div class="stage"><div class="ds-score-tile">R$ 12.480</div></div></div><div class="comp"><div class="lab"><b>tag-paid</b></div><div class="stage"><span class="ds-tag-paid">✓ Pago</span></div></div><div class="comp"><div class="lab"><b>tag-due</b><em>neutro: amarelo é ação, não status</em></div><div class="stage"><span class="ds-tag-due">◷ Vence dia 5</span></div></div><div class="comp"><div class="lab"><b>tag-late</b></div><div class="stage"><span class="ds-tag-late">! Atrasado 3 dias</span></div></div><div class="comp"><div class="lab"><b>rede</b><em>emenda entre faixas, na cor da faixa de cima; entre duas faixas claras, color.night</em></div><div class="stage"><div class="ds-rede" style="width:320px"></div></div></div><div class="comp"><div class="lab"><b>match</b><em>jogo do torneio</em></div><div class="stage"><div class="ds-match"><span>Dupla A</span><b>6</b><span>Dupla B</span><b>4</b></div></div></div></section>
+<section><h2 class="k">Stack e ferramentas</h2><table><tr><th>ferramenta</th><th>versão</th><th>para quê</th><th>evidência</th></tr><tr><td><b>Next.js 16 + Tailwind v4</b></td><td><code>—</code></td><td>landing e app</td><td><em>padrão do time</em></td></tr><tr><td><b>CSS + IntersectionObserver</b></td><td><code>—</code></td><td>quase todo o movimento</td><td><em>decisão deste documento</em></td></tr><tr><td><b>GSAP ScrollTrigger + Lenis</b></td><td><code>a definir</code></td><td>só a cena por rolagem da landing</td><td><em>se a cena for aprovada</em></td></tr></table></section>
+<section><h2 class="k">Outros tokens</h2><div class="cols"><div><h2 class="k">focus</h2><ul><li><b>on-night</b> <code>3px solid #E8B422</code> <em>Petróleo e Mar escuro. Use na faixa: --border-focus: var(--focus-on-night)</em></li><li><b>on-accent</b> <code>3px solid #0F2A2E</code> <em>sobre Bola; o Mar dá 2,85:1 ali</em></li><li><b>on-late</b> <code>3px solid #FFFFFF</code></li></ul></div><div><h2 class="k">breakpoint</h2><ul><li><b>min</b> <code>360px</code></li><li><b>sm</b> <code>560px</code></li><li><b>md</b> <code>768px</code></li><li><b>lg</b> <code>1024px</code></li><li><b>xl</b> <code>1440px</code></li></ul></div></div></section>
+</main><script>
+const mo = document.getElementById('mo'); const play = () => { mo.classList.remove('go'); void mo.offsetWidth; mo.classList.add('go') };
+mo.addEventListener('click', play); setTimeout(play, 400);
+for (const d of document.querySelectorAll('.demo')) { const run = () => { const i = d.firstElementChild; i.style.animation = 'none'; void i.offsetWidth; i.style.animation = d.dataset.anim }; d.addEventListener('click', run); setTimeout(run, 600) }
+for (const b of document.querySelectorAll('.tg')) b.addEventListener('click', () => { const r = document.documentElement; if (b.dataset.kind === 'class') r.classList.toggle(b.dataset.a); else if (r.getAttribute(b.dataset.a) === b.dataset.b) r.removeAttribute(b.dataset.a); else r.setAttribute(b.dataset.a, b.dataset.b) });
+</script></body></html>

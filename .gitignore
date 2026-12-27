@@ -1,0 +1,12 @@
+# Repositório público: documentos de negócio e dados de cliente ficam fora
+*.pdf
+
+# Segredos (só .env.example é versionado)
+.env*
+!.env.example
+.dev.vars*
+
+node_modules/
+dist/
+.next/
+.wrangler/
