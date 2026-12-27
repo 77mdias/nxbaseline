@@ -1,0 +1,12 @@
+# Own root: without this file pnpm walks up and may adopt a workspace outside the repository.
+packages:
+  - .
+
+# Refuse any version published less than 7 days ago (minutes).
+minimumReleaseAge: 10080
+
+# No dependency runs install scripts: the binaries come from platform packages.
+allowBuilds:
+  esbuild: false
+  sharp: false
+  workerd: false
