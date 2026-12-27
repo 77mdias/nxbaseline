@@ -61,7 +61,7 @@ O CI recusa:
 
 **Este repositório é público.** Não entram aqui, nem em issue, PR ou log: senha, token, chave, string de conexão, dado de cliente ou de pessoa real. Exemplos usam nomes inventados, como "Arena Exemplo". Segredos vêm do gerenciador de segredos na hora de rodar; o `.env.example` tem só os nomes.
 
-- **Escrita só da própria origem.** Todo `POST`, `PUT`, `PATCH` e `DELETE` na API exige `Origin` igual ao endereço do app. As telas só aceitam leitura.
+- **Escrita só da própria origem.** Todo `POST`, `PUT`, `PATCH` e `DELETE` na API exige `Origin` igual ao endereço do app; só os webhooks ficam de fora, porque não usam cookie e têm token próprio. As telas só aceitam leitura.
 - **Política de conteúdo fechada.** Script só do próprio endereço, com um nonce novo por pedido. Sem script de terceiro, `eval`, `<script>` escrito à mão ou atributo `style` no HTML do servidor.
 - **Log por lista de campos permitidos** (`src/server/log.ts`): nunca corpo de pedido, nome, contato ou documento.
 

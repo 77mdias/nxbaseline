@@ -44,7 +44,7 @@ name=$(basename "$top" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 
 # Fixed slot per worktree. Ports 20000-28019, below the ephemeral range of Linux (32768+).
 # shortcut: the hash of two worktrees may collide; keep a slot registry if it happens often.
 slot="${WT_SLOT:-$(( $(printf '%s/%s' "$WT_PROJECT" "$name" | cksum | cut -d' ' -f1) % 400 + 1 ))}"
-case "$slot" in ''|*[!0-9]*) echo "wt-run: WT_SLOT inválido" >&2; exit 1 ;; esac
+[[ "$slot" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$slot" -le 400 ] || { echo "wt-run: WT_SLOT vai de 1 a 400" >&2; exit 1; }
 
 # One child environment per worktree: inherits everything and keeps only what changes.
 CRIPTENV_ENV="${CRIPTENV_ENV:-${CRIPTENV_PARENT}/wt-${name}}"
