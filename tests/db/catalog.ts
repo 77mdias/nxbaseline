@@ -26,6 +26,7 @@ const APP_ROLES = ["nx_app", "nx_auth", "nx_nexa"];
 /**
  * Reads the Postgres catalog and says, in words, which isolation rules a schema breaks. It checks only
  * what exists: while there is no `nx_app` role, the rules about it find nothing.
+ * shortcut: a policy only has to mention `arena_atual()`; whether it isolates is for the tests with two arenas.
  */
 export async function catalogViolations(sql: Sql, schema: string): Promise<string[]> {
   const rows = await sql<{ violation: string }[]>`
@@ -50,9 +51,30 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
     from tables, app
     where not of_arena and (
       has_any_column_privilege(app.oid, tables.oid, 'insert, update, references')
-      or has_table_privilege(app.oid, tables.oid, 'delete, truncate, trigger')
+      or has_table_privilege(app.oid, tables.oid, 'delete, trigger')
       -- The one exception: the row of its own arena, which only RLS can single out.
       or (has_any_column_privilege(app.oid, tables.oid, 'select') and not (name = 'arenas' and forced))
+    )
+
+    union all
+    select name || ': nx_app pode truncar, e truncate ignora a RLS'
+    from tables, app where has_table_privilege(app.oid, tables.oid, 'truncate')
+
+    union all
+    select c.relname || ': a visão lê com o dono e ignora a RLS'
+    from pg_class c
+    where c.relnamespace = ${schema}::regnamespace and (
+      c.relkind = 'm' or (c.relkind = 'v' and not coalesce(c.reloptions, '{}') && '{security_invoker=true,security_invoker=on}')
+    )
+
+    union all
+    select tables.name || ': a política ' || p.polname || ' não confere a arena'
+    from pg_policy p
+    join tables on tables.oid = p.polrelid
+    where p.polpermissive and exists (
+      -- Without its own check, a write uses the read expression; without any, the policy lets everything through.
+      select from (values (pg_get_expr(p.polqual, p.polrelid)), (pg_get_expr(p.polwithcheck, p.polrelid))) e (expression)
+      where e.expression not like '%arena_atual()%' or (p.polqual is null and p.polwithcheck is null)
     )
 
     union all
@@ -60,7 +82,7 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
     from tables, app
     where name = any (${INSERT_ONLY_TABLES}) and (
       has_any_column_privilege(app.oid, tables.oid, 'update')
-      or has_table_privilege(app.oid, tables.oid, 'delete, truncate')
+      or has_table_privilege(app.oid, tables.oid, 'delete')
     )
 
     union all

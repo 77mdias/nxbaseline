@@ -12,6 +12,8 @@ const ROLES = `
   end $$;
   create schema prova;
   grant usage on schema prova to nx_app;
+  create function prova.arena_atual() returns uuid language sql stable
+    as $$ select nullif(current_setting('app.arena_id', true), '')::uuid $$;
 `;
 
 it("accepts a schema that follows the rules", async () => {
@@ -26,7 +28,12 @@ it("accepts a schema that follows the rules", async () => {
       alter table prova.arenas enable row level security, force row level security;
       alter table prova.pessoas enable row level security, force row level security;
       alter table prova.caixa enable row level security, force row level security;
-      grant select on prova.arenas to nx_app;
+      create policy arena on prova.arenas to nx_app using (id = (select prova.arena_atual()));
+      create policy arena on prova.pessoas to nx_app
+        using (arena_id = (select prova.arena_atual())) with check (arena_id = (select prova.arena_atual()));
+      create policy inclui on prova.caixa for insert to nx_app with check (arena_id = (select prova.arena_atual()));
+      create view prova.nomes with (security_invoker = true) as select id from prova.pessoas;
+      grant select on prova.arenas, prova.nomes to nx_app;
       grant select, insert, update, delete on prova.pessoas to nx_app;
       grant select, insert on prova.caixa to nx_app;
     `);
@@ -51,14 +58,29 @@ it("catches each broken rule", async () => {
       alter table prova.turmas enable row level security, force row level security;
       alter table prova.turmas owner to nx_app;
       alter role nx_app bypassrls;
+      create table prova.quadras (arena_id uuid, id uuid);
+      alter table prova.quadras enable row level security, force row level security;
+      create policy aberta on prova.quadras to nx_app using (true);
+      create policy metade on prova.quadras to nx_app using (arena_id = (select prova.arena_atual())) with check (true);
+      create policy vazia on prova.quadras to nx_app;
+      grant truncate on prova.quadras to nx_app;
+      create view prova.lista as select * from prova.quadras;
+      create materialized view prova.resumo as select count(*) from prova.quadras;
     `);
     expect(await catalogViolations(sql, "prova")).toEqual([
       "arenas: nx_app tem acesso direto a tabela global",
       "caixa: chave estrangeira caixa_pessoa_id_fkey sem arena_id",
       "caixa: nx_app altera ou apaga em tabela só de inclusão",
       "contatos: sem arena_id e fora da lista de tabelas globais",
+      "lista: a visão lê com o dono e ignora a RLS",
       "nx_app: papel do app ignora a RLS",
       "pessoas: tem arena_id sem RLS forçada",
+      "quadras: a política aberta não confere a arena",
+      "quadras: a política metade não confere a arena",
+      "quadras: a política vazia não confere a arena",
+      "quadras: nx_app pode truncar, e truncate ignora a RLS",
+      "resumo: a visão lê com o dono e ignora a RLS",
+      "turmas: nx_app pode truncar, e truncate ignora a RLS",
       "turmas: pertence a nx_app",
       "user: nx_app tem acesso direto a tabela global",
     ]);
