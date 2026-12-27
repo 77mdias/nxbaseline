@@ -1,0 +1,54 @@
+# Development environment. Start it through the wrapper, which gives each worktree its own ports and names:
+#   ./wt-run.sh --no-secrets -- docker compose up --build --watch
+# The passwords below protect nothing: this database only answers on this machine and holds invented data.
+x-database-url: &database-url postgres://postgres:postgres@db:5432/nxbaseline?sslmode=disable
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    init: true
+    ports:
+      - "127.0.0.1:${APP_PORT:-0}:3000"
+    environment:
+      DATABASE_URL_OWNER: *database-url
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: *database-url
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: *database-url
+    depends_on:
+      db: { condition: service_healthy }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    develop:
+      watch:
+        - { action: sync, path: ./src, target: /app/src }
+        - { action: sync, path: ./public, target: /app/public }
+        - { action: sync, path: ./design-system, target: /app/design-system }
+        - { action: rebuild, path: ./db/migrations }
+        - { action: rebuild, path: ./pnpm-lock.yaml }
+        - { action: rebuild, path: ./vite.config.ts }
+        - { action: rebuild, path: ./wrangler.jsonc }
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: nxbaseline
+    ports:
+      - "127.0.0.1:${DB_PORT:-0}:5432"
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d nxbaseline"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches every e-mail the app sends; the inbox opens in the browser.
+  mail:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-0}:8025"
+
+volumes:
+  db:
