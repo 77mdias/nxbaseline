@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      npm: { patterns: ["*"] }
+    ignore:
+      # 4.x hangs on parallel queries over Hyperdrive.
+      - dependency-name: postgres
+      # 2.x dropped wrangler.jsonc.
+      - dependency-name: "@cloudflare/vite-plugin"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /docker
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      docker: { patterns: ["*"] }
