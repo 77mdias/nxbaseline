@@ -16,6 +16,8 @@ pnpm install
 
 O app abre em `http://localhost:<APP_PORT>` e os e-mails enviados aparecem em `http://localhost:<MAIL_PORT>`. Cada worktree tem portas, contêineres e banco próprios. Para desligar: `./wt-run.sh --no-secrets -- docker compose down`.
 
+As contas de exemplo, como `gestora@arena.example`, e as senhas delas estão em `db/seed/index.ts`. Banco criado antes de elas terem senha precisa ser refeito: `docker compose down -v`, pelo `wt-run.sh`, apaga o banco deste worktree.
+
 No desenvolvimento, o React avisa no console que `eval()` não é permitido. É esperado: a política de conteúdo vale também ali, e em produção o React não usa `eval`.
 
 ## Comandos
@@ -40,6 +42,8 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/email` | `sendEmail`: texto para o destinatário fixo da landing. `sendEmailTo`: texto do app para uma pessoa; no `compose`, a mensagem cai no Mailpit |
 | `src/server/api/<modulo>.ts` | Rotas. Todos os módulos já estão registrados: preencha o seu arquivo |
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
+| `src/server/auth` | Peças da entrada: senha, sessão, códigos e limite de tentativas. O Better Auth só grava, dentro da nossa transação, e nunca responde a um pedido |
+| `src/server/services/acesso` | O que cada rota de acesso faz, com os textos dos e-mails |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
@@ -70,6 +74,15 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define.
+
+## Entrada e sessão
+
+- `requireRole(...)` lê do banco, a cada pedido, a sessão, a conta e os vínculos ativos. A arena é sempre a do caminho, e chega à rota em `c.var.acesso`; quem pediu, em `c.var.sessao`.
+- A sessão dura 30 dias (12 horas na conta da Nexa) e não se renova com o uso. As rotas de gestor pedem uma entrada nos últimos 7 dias.
+- Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
+- Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço, em 15 minutos, contados igual quando a conta não existe.
+- E-mail e mensagem de fila saem depois do commit. Código e endereço nunca vão para a fila.
+- `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e pede para ligar o segundo fator de novo.
 
 ## Publicar a landing
 
