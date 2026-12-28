@@ -4,7 +4,7 @@ import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../ui/button";
 import { ExampleTag, StatusTag } from "../ui/tag";
-import { useHydrated } from "./use-hydrated";
+import { useHydrated } from "../use-hydrated";
 
 type Step = "start" | "paid" | "received" | "released";
 

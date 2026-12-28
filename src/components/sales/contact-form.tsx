@@ -8,7 +8,7 @@ import { RadioField, SelectField, TextField } from "../ui/field";
 import { EMAIL, PRIVACY_PAGE } from "./links";
 import { UnderConstruction } from "./notes";
 import { sendRequest } from "./send-request";
-import { useHydrated } from "./use-hydrated";
+import { useHydrated } from "../use-hydrated";
 
 const PROBLEMS = {
   offline: "Sem internet. O que você escreveu continua aqui. Toque de novo quando a conexão voltar.",
