@@ -63,6 +63,8 @@ export const accessExamples = {
     respostas: {
       um_acesso: signedIn,
       dois_acessos: { ...signedIn, vinculos: [student, teacher] },
+      /** Only without an arena in the request: with one, it is the refusal `sem_vinculo_ativo`. */
+      sem_vinculo: { ...signedIn, vinculos: [] },
       com_senha_provisoria: { passo: "trocar_senha" },
       nexa: { passo: "segundo_fator", configurado: true },
       nexa_primeira_vez: { passo: "segundo_fator", configurado: false },
@@ -94,7 +96,12 @@ export const accessExamples = {
       },
       confirmado: { ...signedIn, vinculos: [] },
     },
-    recusas: { codigo_errado: refusal("codigo"), muitas_tentativas: refusal("tentativas") },
+    recusas: {
+      codigo_errado: refusal("codigo"),
+      reserva_errada: refusal("codigo_reserva"),
+      ja_ligado: refusal("segundo_fator_ligado"),
+      muitas_tentativas: refusal("tentativas"),
+    },
   },
 
   "GET /eu": {
