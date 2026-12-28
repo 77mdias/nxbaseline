@@ -29,7 +29,7 @@ export async function createCode(tx: Tx, env: Env, purpose: Purpose, contaId: st
   return code;
 }
 
-/** Locks the code until the end of the transaction, so that only one request can spend it. It stays good until `spendCode`. */
+/** It stays good until `spendCode`, so a refusal about something else does not cost the person another message. */
 export async function findCode(tx: Tx, env: Env, purpose: Purpose, typed: string): Promise<{ id: string; conta_id: string | null } | undefined> {
   const [found] = await tx
     .select({ id: verification.id, conta_id: verification.conta_id })
@@ -40,11 +40,32 @@ export async function findCode(tx: Tx, env: Env, purpose: Purpose, typed: string
         eq(verification.value, keyedHash(env, [...purpose, typed])),
         gt(verification.expiresAt, sql`now()`),
       ),
-    )
-    .for("update");
+    );
   return found;
 }
 
-export async function spendCode(tx: Tx, id: string): Promise<void> {
-  await tx.delete(verification).where(eq(verification.id, id));
+/** Only one request gets true. */
+export async function spendCode(tx: Tx, id: string): Promise<boolean> {
+  return (await tx.delete(verification).where(eq(verification.id, id)).returning({ id: verification.id })).length === 1;
+}
+
+/** Something to recognize later without a code to type: who still owes the second factor, and a code already used. */
+type Mark = readonly ["segundo_fator", token: string] | readonly ["codigo_usado", contaId: string, code: string];
+
+export async function saveMark(tx: Tx, env: Env, mark: Mark, contaId: string, minutes: number): Promise<void> {
+  await tx.insert(verification).values({
+    identifier: keyedHash(env, mark),
+    value: "",
+    expiresAt: sql`now() + make_interval(mins => ${minutes})`,
+    conta_id: contaId,
+  });
+}
+
+/** The account the mark belongs to. */
+export async function findMark(tx: Tx, env: Env, mark: Mark): Promise<string | null> {
+  const [found] = await tx
+    .select({ conta_id: verification.conta_id })
+    .from(verification)
+    .where(and(eq(verification.identifier, keyedHash(env, mark)), gt(verification.expiresAt, sql`now()`)));
+  return found?.conta_id ?? null;
 }

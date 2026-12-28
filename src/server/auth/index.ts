@@ -23,6 +23,8 @@ export function authIn(tx: Tx, env: Env) {
       enabled: true,
       password: { hash: hashPassword, verify: ({ hash, password }) => verifyPassword(hash, password) },
     },
+    // No session lasts longer because it was used, and none is read from a cookie: one that ended stops at once.
+    session: { disableSessionRefresh: true, cookieCache: { enabled: false } },
     plugins: [twoFactor()],
     // Its messages may have an e-mail in them.
     logger: { disabled: true },
