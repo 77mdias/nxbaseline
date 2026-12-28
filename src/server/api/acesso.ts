@@ -10,6 +10,7 @@ import {
   newPasswordRequest,
   personInvite,
   recoveryRequest,
+  ROLES,
   secondFactor,
   signIn,
 } from "@/contracts/acesso";
@@ -26,6 +27,7 @@ import { changeEmail, prepareEmailCode } from "../services/acesso/email";
 import { enter, findArena, leave } from "../services/acesso/entrar";
 import { inviteManager, invitePerson, listTeam, makeProvisional, personOfInvite, promote, removeManager } from "../services/acesso/equipe";
 import { emailChanged, managerInvite, nexaAccountChanged } from "../services/acesso/mensagens";
+import { showPrivacy } from "../services/acesso/privacidade";
 import { passSecondFactor } from "../services/acesso/segundo-fator";
 import { recover, replaceProvisional, sendRecoveryCode } from "../services/acesso/senha";
 import { requireRole } from "./access";
@@ -109,6 +111,10 @@ acesso.put("/eu/email", requireRole("conta"), limitByAddress, smallBody, async (
   await giveSession(c, sessao);
   return answer(c, "PUT /eu/email", { ok: true });
 });
+
+acesso.get("/:arena/privacidade", requireRole(...ROLES), async (c) =>
+  answer(c, "GET /:arena/privacidade", await inArena(c, c.var.acesso.arenaId, showPrivacy, true)),
+);
 
 // ---- Invites --------------------------------------------------------------
 

@@ -121,6 +121,13 @@ export const accessExamples = {
     respostas: { salvo: { ok: true } },
     recusas: { codigo_errado: refusal("codigo"), ...newPassword },
   },
+  "GET /:arena/privacidade": {
+    respostas: {
+      com_os_dois: { arena: ARENA, cnpj: complete.cnpj, contato_privacidade: complete.contato_privacidade },
+      sem_nenhum: { arena: ARENA, cnpj: null, contato_privacidade: null },
+    },
+    recusas: { trocar_senha: refusal("trocar_senha") },
+  },
 
   "GET /:arena/convites/:token": {
     respostas: {

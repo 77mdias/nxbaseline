@@ -390,6 +390,11 @@ export const accessRoutes = {
     erros: ["validacao", ...SESSION, "muitas_tentativas", "envio_indisponivel"],
   },
   "PUT /eu/email": { pedido: emailChange, resposta: done, erros: ["validacao", ...SESSION, "muitas_tentativas"] },
+  /** Who decides about the data of whoever has a role there. The CNPJ has no punctuation. */
+  "GET /:arena/privacidade": {
+    resposta: z.strictObject({ arena, cnpj: z.nullable(z.string()), contato_privacidade: z.nullable(z.string()) }),
+    erros: IN_ARENA,
+  },
 
   "GET /:arena/convites/:token": { resposta: inviteView, erros: ["link_invalido", "muitas_tentativas"] },
   "POST /:arena/convites/:token/codigo": {
