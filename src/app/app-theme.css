@@ -1,0 +1,29 @@
+/*
+ * The dark theme of the app, by the setting of the device: no script, so nothing flashes on opening. The landing has no
+ * `data-theme="auto"` inside it and stays light. tokens.css only has this block behind `data-theme="dark"`, which needs
+ * a script to choose, and is generated: `tests/unit/theme.test.ts` fails when a value here is not the one of tokens.json.
+ */
+@layer components {
+  @media (prefers-color-scheme: dark) {
+    :root:has([data-theme="auto"]) {
+      color-scheme: dark;
+      --color-bg: #0F2A2E;
+      --color-bg-warm: #17393E;
+      --color-surface: #17393E;
+      --color-text: #EEF4F3;
+      --color-text-soft: #A9C2C2;
+      --color-text-muted: #A9C2C2;
+      --color-border: #2C5157;
+      --color-ink: #A9C2C2;
+      --color-focus: #7FD0DC;
+      --color-brand: #7FD0DC;
+      --color-accent-pale: #3A3A1E;
+      --color-paid: #6FD8A0;
+      --color-paid-pale: #173F33;
+      --color-late: #FF9A7A;
+      --color-late-pale: #43271F;
+      --shadow-card: 0 2px 0 #0A1F22;
+      --shadow-pop: 6px 6px 0 #E8B422;
+    }
+  }
+}
