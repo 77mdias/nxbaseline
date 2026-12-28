@@ -10,3 +10,8 @@ allowBuilds:
   esbuild: false
   sharp: false
   workerd: false
+
+# satori, which comes with vinext, pins 0.7.3, whose `unzipSync` hangs on a malformed ZIP (GHSA-px8p-9vwx-vf98). Nothing
+# here calls it: this closes the alert. It stops applying by itself when satori asks for another version.
+overrides:
+  fflate@0.7.3: 0.7.5
