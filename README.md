@@ -67,6 +67,16 @@ A landing vai ao ar antes do produto, em um Worker próprio, sem banco, fila, ro
   | Preserve query string | marcado |
 
   Não use *Always Use HTTPS*: ele muda o domínio inteiro, com os outros projetos.
+- **Sem script da Cloudflare.** O *Web Analytics* do domínio (RUM) põe um script de outro endereço nas páginas. A política de conteúdo o bloqueia, e a conferência do site acusa. Em *Rules* → *Overview*: *Create rule* → *Configuration Rule*, com estes valores, e *Deploy*.
+
+  | Campo | Valor |
+  |---|---|
+  | Rule name | `nxbaseline sem RUM` |
+  | When incoming requests match | *Custom filter expression* |
+  | Field, Operator, Value | *Hostname*, *equals*, `nxbaseline.wdias.tech` |
+  | Disable Real User Monitoring (RUM) | *Add*, e deixe ligado |
+
+  Não desligue o *Web Analytics* do domínio: os outros projetos usam.
 - **E-mail.** Em *Compute* → *Email Service* → *Email Sending*, ative `nxbaseline.wdias.tech` (*Onboard Domain*) e, em *Settings* dele, desligue *Enable email preview*, que guardaria o conteúdo dos pedidos. Em *Email Routing* → *Destination Addresses*, cadastre e confirme o endereço que vai receber os pedidos.
 
 **2. Data da política**
@@ -101,6 +111,7 @@ O CI recusa:
 - rota de API sem `requireRole(...)` como primeiro passo;
 - página, arquivo público ou rota de API cujo primeiro nome falte em `src/contracts/reserved-names.ts`, porque poderia colidir com o endereço de uma arena;
 - tela que importe `src/server` ou recursos da Cloudflare;
+- arquivo público fora da lista `run_worker_first` do `wrangler.jsonc`, porque sairia sem os cabeçalhos de segurança;
 - migration que apague, renomeie ou troque tipo sem a linha `-- destrutiva: aprovada`;
 - tabela de arena sem RLS forçada, tabela global fora da lista e permissão a mais para o papel do app (`tests/db/catalog.ts`).
 
