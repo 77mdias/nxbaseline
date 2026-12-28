@@ -21,6 +21,8 @@
     "site:deploy": "NODE_OPTIONS=--dns-result-order=ipv4first node scripts/site-deploy.ts",
     "site:rollback": "NODE_OPTIONS=--dns-result-order=ipv4first wrangler rollback --config wrangler.site.jsonc",
     "db:migrate": "dbmate --env DATABASE_URL_OWNER --migrations-dir db/migrations --no-dump-schema up",
+    "db:rollback": "dbmate --env DATABASE_URL_OWNER --migrations-dir db/migrations --no-dump-schema rollback",
+    "db:seed": "node db/seed/index.ts",
     "db:new": "dbmate --migrations-dir db/migrations new"
   },
   "dependencies": {

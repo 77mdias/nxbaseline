@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Tx } from "@/server/db";
+import { convites, vinculos } from "@/server/db/schema";
+import { asApp, asAuth } from "./connection";
+import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, owner, somePhone } from "./fixtures";
+
+type Arena = Awaited<ReturnType<typeof makeArena>>;
+type Declared = { termos?: boolean; maior?: boolean | null };
+
+const accept = async (tx: Tx, token: string, { termos = true, maior = null }: Declared = {}) =>
+  only(await tx.execute<{ papel: string | null }>(sql`select aceitar_convite(${token}, 'v1', ${termos}, ${maior}, '192.0.2.7') as papel`)).papel;
+
+const acceptAs = (arena: Arena, contaId: string | undefined, token: string, declared?: Declared) =>
+  asAuth({ arenaId: arena.id, contaId }, (tx) => accept(tx, token, declared));
+
+const view = (arena: Arena | undefined, token: string) =>
+  asAuth({ arenaId: arena?.id }, async (tx) => [...(await tx.execute(sql`select * from ver_convite(${token})`))]);
+
+/** Everything accepting may save about a person. */
+async function saved(arena: Arena, pessoa: string) {
+  const [links, phones, terms, trail, invites] = await Promise.all([
+    owner`select conta_id, papel, situacao from vinculos where arena_id = ${arena.id} and pessoa_id = ${pessoa}`,
+    owner`select conta_id, telefone from logins_telefone where arena_id = ${arena.id} and pessoa_id = ${pessoa}`,
+    owner`select documento, versao, canal, host(ip) as ip from aceites where arena_id = ${arena.id} and quem_id = ${pessoa} order by documento`,
+    owner`select acao, entidade from auditoria where arena_id = ${arena.id} and quem_id = ${pessoa}`,
+    owner`select aceito_em is not null as aceito from convites where arena_id = ${arena.id} and pessoa_id = ${pessoa}`,
+  ]);
+  return { links: [...links], phones: [...phones], terms: [...terms], trail: [...trail], invites: [...invites] };
+}
+const NOTHING = { links: [], phones: [], terms: [], trail: [], invites: [{ aceito: false }] };
+
+let arena: Arena;
+let telefone: string;
+let pessoa: string;
+beforeEach(async () => {
+  arena = await makeArena();
+  telefone = somePhone();
+  pessoa = await makePerson(arena, telefone);
+});
+
+describe("seeing an invite", () => {
+  it("shows the arena, the role and the masked phone, and nothing else", async () => {
+    const token = await makeInvite(arena, pessoa);
+    expect(await view(arena, token)).toEqual([{ arena: "Arena de Teste", papel: "aluno", telefone: `(••) •••••-${telefone.slice(-4)}` }]);
+  });
+
+  it("does not offer the phone to a manager, nor to who has none", async () => {
+    expect(await view(arena, await makeInvite(arena, pessoa, "gestor"))).toMatchObject([{ papel: "gestor", telefone: null }]);
+    expect(await view(arena, await makeInvite(arena, await makePerson(arena)))).toMatchObject([{ telefone: null }]);
+  });
+});
+
+describe("an invite that is not good", () => {
+  const past = new Date(Date.now() - 1000);
+  it.each([
+    ["expired", async () => makeInvite(arena, pessoa, "aluno", { expira_em: past })],
+    ["voided", async () => makeInvite(arena, pessoa, "aluno", { anulado_em: past })],
+    ["used", async () => makeInvite(arena, pessoa, "aluno", { aceito_em: past })],
+    ["made up", async () => hashOf(randomUUID())],
+    ["of another arena", async () => {
+      const other = await makeArena();
+      return makeInvite(other, await makePerson(other));
+    }],
+  ])("%s: shows nothing, links nothing, and looks like the others", async (_case, make) => {
+    const token = await make();
+    const conta = await makeAccount("com e-mail");
+    expect(await view(arena, token)).toEqual([]);
+    expect(await acceptAs(arena, conta, token)).toBeNull();
+    expect(await owner`select from vinculos where conta_id = ${conta}`).toHaveLength(0);
+  });
+
+  it("does not work without arena or account in the context", async () => {
+    const token = await makeInvite(arena, pessoa);
+    expect(await view(undefined, token)).toEqual([]);
+    expect(await asAuth({ contaId: await makeAccount("com e-mail") }, (tx) => accept(tx, token))).toBeNull();
+    expect(await acceptAs(arena, undefined, token)).toBeNull();
+    expect(await acceptAs(arena, randomUUID(), token)).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+  });
+});
+
+describe("accepting", () => {
+  it("saves link, phone, terms, trail and mark, for an account with e-mail", async () => {
+    const conta = await makeAccount("com e-mail");
+    expect(await acceptAs(arena, conta, await makeInvite(arena, pessoa))).toBe("aluno");
+    expect(await saved(arena, pessoa)).toEqual({
+      links: [{ conta_id: conta, papel: "aluno", situacao: "ativo" }],
+      phones: [{ conta_id: conta, telefone }],
+      terms: [{ documento: "termos_de_uso", versao: "v1", canal: "enviado_pelo_sistema", ip: "192.0.2.7" }],
+      trail: [{ acao: "convite_aceito", entidade: "convites" }],
+      invites: [{ aceito: true }],
+    });
+  });
+
+  it("records that the manager delivered it when the account has no e-mail, whatever the invite says", async () => {
+    expect(await acceptAs(arena, await makeAccount("sem e-mail"), await makeInvite(arena, pessoa))).toBe("aluno");
+    expect((await saved(arena, pessoa)).terms).toMatchObject([{ canal: "entregue_pelo_gestor" }]);
+  });
+
+  it("asks a manager to declare being an adult, and keeps the declaration", async () => {
+    const conta = await makeAccount("com e-mail");
+    const token = await makeInvite(arena, pessoa, "gestor");
+    for (const maior of [null, false]) expect(await acceptAs(arena, conta, token, { maior })).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+
+    expect(await acceptAs(arena, conta, token, { termos: false, maior: true })).toBe("gestor");
+    expect((await saved(arena, pessoa)).terms).toMatchObject([{ documento: "maior_de_18" }]);
+  });
+
+  it("refuses a manager without e-mail, with nothing saved", async () => {
+    const token = await makeInvite(arena, pessoa, "gestor");
+    expect(await acceptAs(arena, await makeAccount("sem e-mail"), token, { maior: true })).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+  });
+
+  it("refuses an account without e-mail from another arena, even when the link there has ended", async () => {
+    const conta = await makeAccount("sem e-mail");
+    const other = await makeArena();
+    await makeLink(other, await makePerson(other), conta, "aluno", "inativo");
+    expect(await acceptAs(arena, conta, await makeInvite(arena, pessoa))).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+  });
+
+  it("without e-mail, needs a phone nobody else uses in the arena; with e-mail, goes on without it", async () => {
+    const holder = await makeMember(arena, "aluno", undefined, telefone);
+    const token = await makeInvite(arena, pessoa);
+    expect(await acceptAs(arena, await makeAccount("sem e-mail"), token)).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+
+    expect(await acceptAs(arena, await makeAccount("com e-mail"), token)).toBe("aluno");
+    expect((await saved(arena, pessoa)).phones).toEqual([]);
+    expect((await saved(arena, holder.pessoa)).phones).toEqual([{ conta_id: holder.conta, telefone }]);
+
+    const noPhone = await makePerson(arena);
+    expect(await acceptAs(arena, await makeAccount("sem e-mail"), await makeInvite(arena, noPhone))).toBeNull();
+  });
+
+  it("keeps one account for each person: another one only after the first has no access", async () => {
+    const first = await makeAccount("com e-mail");
+    await makeLink(arena, pessoa, first, "aluno");
+    await owner`insert into logins_telefone ${owner({ arena_id: arena.id, pessoa_id: pessoa, conta_id: first, telefone })}`;
+    const second = await makeAccount("com e-mail");
+    const token = await makeInvite(arena, pessoa, "aluno");
+    expect(await acceptAs(arena, second, token)).toBeNull();
+
+    await owner`update vinculos set situacao = 'inativo' where arena_id = ${arena.id} and pessoa_id = ${pessoa}`;
+    expect(await acceptAs(arena, second, token)).toBe("aluno");
+    expect(await saved(arena, pessoa)).toMatchObject({
+      links: [{ conta_id: second, situacao: "ativo" }],
+      phones: [{ conta_id: second, telefone }],
+    });
+  });
+});
+
+/** Runs `second` while the transaction of `first` is still open, and lets `first` finish only once `second` waits for it. */
+async function overlap<T>(first: (tx: Tx) => Promise<T>, second: (tx: Tx) => Promise<T>, context: [object, object], connect = asAuth) {
+  const held = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const one = connect(context[0], async (tx) => {
+    const result = await first(tx);
+    started.resolve();
+    await held.promise;
+    return result;
+  });
+  // `one` is here too: if it fails, there is nothing to wait for.
+  await Promise.race([started.promise, one]);
+  let pid = 0;
+  const two = connect(context[1], async (tx) => {
+    pid = only(await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).pid;
+    return second(tx);
+  });
+  const waiting = async () => (await owner`select from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`).length > 0;
+  try {
+    await expect.poll(waiting, { timeout: 3000 }).toBe(true);
+  } finally {
+    held.resolve();
+  }
+  return Promise.allSettled([one, two]);
+}
+
+describe("at the same time", () => {
+  it("lets only one of two accounts use the same invite", async () => {
+    const token = await makeInvite(arena, pessoa);
+    const accounts = [await makeAccount("com e-mail"), await makeAccount("com e-mail")];
+    const run = (tx: Tx) => accept(tx, token);
+    expect(await overlap(run, run, [{ arenaId: arena.id, contaId: accounts[0] }, { arenaId: arena.id, contaId: accounts[1] }])).toEqual([
+      { status: "fulfilled", value: "aluno" },
+      { status: "fulfilled", value: null },
+    ]);
+    expect((await saved(arena, pessoa)).links).toMatchObject([{ conta_id: accounts[0] }]);
+  });
+
+  it("lets an account without e-mail into only one of two arenas", async () => {
+    const conta = await makeAccount("sem e-mail");
+    const other = await makeArena();
+    const there = await makePerson(other, somePhone());
+    const [here, elsewhere] = [await makeInvite(arena, pessoa), await makeInvite(other, there)];
+    expect(
+      await overlap((tx) => accept(tx, here), (tx) => accept(tx, elsewhere), [
+        { arenaId: arena.id, contaId: conta },
+        { arenaId: other.id, contaId: conta },
+      ]),
+    ).toEqual([
+      { status: "fulfilled", value: "aluno" },
+      { status: "fulfilled", value: null },
+    ]);
+    expect(await saved(other, there)).toEqual(NOTHING);
+  });
+
+  it("holds without the function too: the trigger alone queues two links, and no deadlock", async () => {
+    const conta = await makeAccount("sem e-mail");
+    const other = await makeArena();
+    const link = (at: Arena, pessoa_id: string) => (tx: Tx) =>
+      tx.insert(vinculos).values({ arena_id: at.id, pessoa_id, conta_id: conta, papel: "aluno" });
+    const [one, two] = await overlap(
+      link(arena, pessoa),
+      link(other, await makePerson(other)),
+      [{ arenaId: arena.id }, { arenaId: other.id }],
+      asApp,
+    );
+    expect(one.status).toBe("fulfilled");
+    expect(two).toMatchObject({ status: "rejected", reason: { cause: { code: "23514", constraint_name: "vinculos_sem_email_uma_arena" } } });
+  });
+});
+
+describe("the marks of an invite", () => {
+  const LOCKED = { code: "23514", constraint_name: "convites_marca_unica" };
+
+  it("go from empty to filled once, even for the owner", async () => {
+    const used = await makeInvite(arena, pessoa);
+    expect(await acceptAs(arena, await makeAccount("com e-mail"), used)).toBe("aluno");
+    await expect(owner`update convites set aceito_em = null where token_hash = ${used}`).rejects.toMatchObject(LOCKED);
+    await expect(owner`update convites set aceito_em = now() + interval '1 day' where token_hash = ${used}`).rejects.toMatchObject(LOCKED);
+  });
+
+  it("let nx_app void an invite, but not bring it back, nor say it was accepted", async () => {
+    const token = await makeInvite(arena, pessoa);
+    const change = (values: { anulado_em?: Date | null; aceito_em?: Date }) =>
+      asApp({ arenaId: arena.id }, (tx) => tx.update(convites).set(values).where(eq(convites.token_hash, token)));
+    await expect(change({ aceito_em: new Date() })).rejects.toMatchObject({ cause: { code: "42501" } });
+    await change({ anulado_em: new Date() });
+    await expect(change({ anulado_em: null })).rejects.toMatchObject({ cause: LOCKED });
+    expect(await acceptAs(arena, await makeAccount("com e-mail"), token)).toBeNull();
+  });
+
+  it("leave one open invite for each person and role", async () => {
+    await makeInvite(arena, pessoa);
+    await expect(makeInvite(arena, pessoa)).rejects.toMatchObject({ constraint_name: "convites_aberto" });
+  });
+});
