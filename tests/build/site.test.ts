@@ -46,6 +46,29 @@ it("fails that check on a site that is not this one, and on plain http that stay
   }
 });
 
+it("fails that check on a script that Cloudflare adds only for browsers", async () => {
+  const beacon = "https://static.cloudflareinsights.com/beacon.min.js";
+  const proxy = createServer(async (request, response) => {
+    const page = await fetch(origin + request.url);
+    const html = await page.text();
+    const browser = request.headers.accept?.includes("text/html") && request.headers["user-agent"]?.startsWith("Mozilla/");
+    page.headers.forEach((value, name) => void (/^(content-(length|encoding)|transfer-encoding)$/.test(name) || response.setHeader(name, value)));
+    response.writeHead(page.status).end(browser ? html.replace("</body>", `<script defer src="${beacon}"></script></body>`) : html);
+  }).listen(0);
+  const address = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+  try {
+    // Without the headers of a browser, nothing looks wrong.
+    expect(await (await fetch(address)).text()).toBe(await (await fetch(origin)).text());
+    expect(await siteProblems(address)).toEqual(
+      pages
+        .filter((path) => path !== "/404")
+        .flatMap((path) => [`${path} carrega script de outro endereço: ${beacon}`, expect.stringContaining(`${path} chega diferente`)]),
+    );
+  } finally {
+    proxy.close();
+  }
+});
+
 describe("content security policy", () => {
   it.each(pages)("has the hash of every inline script of %s, and nothing it would block", async (path) => {
     const response = await fetch(origin + path);
