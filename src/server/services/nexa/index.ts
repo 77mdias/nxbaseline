@@ -11,6 +11,7 @@ import type { Env } from "../../env";
 import { Refusal } from "../../refusal";
 import { record } from "../acesso/conta";
 import { refusing } from "../acesso/regras";
+import { confirmSecondFactor } from "../acesso/segundo-fator";
 
 /* What the panel of Nexa does. Of the arenas, it reaches only the functions of `nx_nexa`: no table, and nobody's data. */
 
@@ -107,9 +108,16 @@ export function correctArena(
  * too. Nexa never sets one. The person makes another in the recovery, with the new e-mail. An account of Nexa is not
  * changed here, and is like one that does not exist.
  */
-export function changeLostEmail(db: Db, env: Env, { email_atual, email_novo, motivo }: z.output<typeof lostEmailChange>): Promise<void> {
-  return withContext(db, {}, async (tx) => {
-    if (email_novo === email_atual) throw new Refusal({ codigo: "validacao", mensagem: "Confira os campos.", campos: { email_novo: "Use um e-mail diferente do atual." } });
+export async function changeLostEmail(
+  db: Db,
+  env: Env,
+  { contaId, ip }: Asking,
+  { email_atual, email_novo, motivo, codigo }: z.output<typeof lostEmailChange>,
+): Promise<void> {
+  if (email_novo === email_atual) throw new Refusal({ codigo: "validacao", mensagem: "Confira os campos.", campos: { email_novo: "Use um e-mail diferente do atual." } });
+  // Before looking for the account: a session alone must not find out which ones exist.
+  await confirmSecondFactor(db, env, contaId, codigo, ip);
+  await withContext(db, {}, async (tx) => {
     // It also holds the account: a sign-in at this same moment waits, and then finds another password.
     const [conta] = await refusing({ user_email_key: refusals.email_de_outra_conta }, () =>
       tx

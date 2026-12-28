@@ -173,6 +173,8 @@ export const lostEmailChange = z.object({
   email_atual: email,
   email_novo: email,
   motivo: z.enum(EMAIL_CHANGE_REASONS, "Escolha o motivo."),
+  /** What the authenticator app of whoever asks shows now: an open session is not enough. No reserve code here. */
+  codigo: code,
 });
 
 /** A manager is not invited here, but in `/gestor/equipe`, which asks for a password. */
@@ -307,6 +309,8 @@ export const refusals = {
   arena: { codigo: "nao_encontrado", mensagem: "Não achamos esta arena. Confira o link com quem te passou." },
   trocar_senha: { codigo: "trocar_senha", mensagem: "Crie a sua senha para continuar." },
   codigo: inField("codigo", "Este código não vale. Confira ou peça outro."),
+  /** The authenticator app: wrong, or already used, also to sign in. */
+  codigo_do_aplicativo: inField("codigo", "Este código não vale. Espere o próximo no aplicativo."),
   codigo_reserva: inField("codigo_reserva", "Este código de reserva não vale. Tente outro."),
   /** Asked to turn it on again: a session alone must not change what the account already uses. */
   segundo_fator_ligado: { codigo: "conflito", mensagem: "O segundo fator já está ligado nesta conta." },
@@ -434,7 +438,7 @@ export const accessRoutes = {
   "POST /nexa/contas/trocar-email": {
     pedido: lostEmailChange,
     resposta: done,
-    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito"],
+    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito", "muitas_tentativas"],
   },
 } as const satisfies Record<string, Route>;
 

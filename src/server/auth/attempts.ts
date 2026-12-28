@@ -18,6 +18,7 @@ const WRONG_GUESSES: ReadonlySet<object> = new Set([
   refusals.credencial,
   refusals.credencial_na_arena,
   refusals.codigo,
+  refusals.codigo_do_aplicativo,
   refusals.codigo_reserva,
   refusals.senha_atual,
   refusals.senha_do_gestor,

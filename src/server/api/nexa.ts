@@ -37,7 +37,7 @@ nexa.patch("/nexa/arenas/:id", requireRole("nexa"), smallBody, async (c) => {
 
 nexa.post("/nexa/contas/trocar-email", requireRole("nexa"), smallBody, async (c) => {
   const pedido = await readBody(c, lostEmailChange);
-  await onAccounts(c, (db) => changeLostEmail(db, c.env, pedido));
+  await onAccounts(c, (db) => changeLostEmail(db, c.env, asking(c), pedido));
   later(c, "aviso_email_trocado", sendEmailTo(c.env, { to: pedido.email_atual, ...emailChanged() }));
   return answer(c, "POST /nexa/contas/trocar-email", { ok: true });
 });

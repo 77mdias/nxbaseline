@@ -8,15 +8,16 @@ import { hyperdrive } from "../db/connection";
 import { hashOf, makeArena, only, owner } from "../db/fixtures";
 import { type Browser, browser, env, HOST, nexaBrowser, type Reply } from "./client";
 import { codeFor, mail, mailTo } from "./mail";
-import { copyOf, enter, makeNexa, makePerson, nexaSignedIn, PASSWORD, signedIn } from "./people";
+import { copyOf, enter, freshCode, makeNexa, makePerson, nexaSignedIn, PASSWORD, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
 let nexa: Awaited<ReturnType<typeof makeNexa>>;
 let panel: Browser;
+let uri: string;
 beforeEach(async () => {
   nexa = await makeNexa();
-  ({ page: panel } = await nexaSignedIn(nexa));
+  ({ page: panel, uri } = await nexaSignedIn(nexa));
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -257,8 +258,8 @@ describe("the people of an arena", () => {
       await register(invited),
       await correct(arena.id, { endereco: "Rua Exemplo, 1" }),
       await correct(arena.id, { gestor: { nome: "Outra", email: someone() } }),
-      await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: manager.email, email_novo: student.email, motivo: "perdeu_acesso" } }),
-      await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: student.email, email_novo: someone(), motivo: "perdeu_acesso" } }),
+      await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: manager.email, email_novo: student.email, motivo: "perdeu_acesso", codigo: await freshCode(nexa, uri) } }),
+      await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: student.email, email_novo: someone(), motivo: "perdeu_acesso", codigo: await freshCode(nexa, uri) } }),
     ];
     expect(replies.map(({ status }) => status)).toEqual([200, 200, 200, 409, 409, 200]);
     const written = JSON.stringify(replies.map(({ body }) => body));

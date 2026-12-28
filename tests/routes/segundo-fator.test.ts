@@ -58,7 +58,7 @@ describe("a Nexa account", () => {
     const [first, second] = [nexaBrowser(), nexaBrowser()];
     for (const page of [first, second]) await enter(page, nexa.email, PASSWORD);
     expect((await confirm(first, code)).status).toBe(200);
-    expect((await confirm(second, code)).body.erro).toEqual(refusals.codigo);
+    expect((await confirm(second, code)).body.erro).toEqual(refusals.codigo_do_aplicativo);
   });
 
   it("asks for the password again to turn it on, and never turns on another one over it", async () => {
@@ -78,7 +78,7 @@ describe("a Nexa account", () => {
     expect((await reserve(page, first.codigos_reserva[0] ?? "")).body.erro).toEqual(refusals.codigo_reserva);
     const second = (await turnOn(page)).body as unknown as { uri: string };
     expect(second.uri).not.toBe(first.uri);
-    expect((await confirm(page, appCode(first.uri))).body.erro).toEqual(refusals.codigo);
+    expect((await confirm(page, appCode(first.uri))).body.erro).toEqual(refusals.codigo_do_aplicativo);
     expect((await confirm(page, appCode(second.uri))).status).toBe(200);
   });
 
@@ -102,7 +102,7 @@ describe("a Nexa account", () => {
     const code = appCode(uri, 1);
     // Far from any code near this time.
     const wrong = [appCode(uri, 50), appCode(uri, 51), appCode(uri, 52), appCode(uri, 53), appCode(uri, 54)];
-    for (const guess of wrong) expect((await confirm(page, guess === code ? otherThan(code) : guess)).status).toBe(400);
+    for (const guess of wrong) expect((await confirm(page, guess === code ? otherThan(code) : guess)).body.erro).toEqual(refusals.codigo_do_aplicativo);
     const other = nexaBrowser();
     await enter(other, nexa.email, PASSWORD);
     for (const each of [page, other]) expect((await confirm(each, code)).body.erro).toEqual(refusals.tentativas);
