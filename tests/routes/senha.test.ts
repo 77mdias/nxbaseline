@@ -2,8 +2,9 @@ import crypto, { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refusals } from "@/contracts/acesso";
 import { asAuth } from "../db/connection";
-import { makeArena, owner } from "../db/fixtures";
+import { makeArena, overlap, owner } from "../db/fixtures";
 import { createCode } from "@/server/auth/codes";
+import type { Tx } from "@/server/db";
 import { browser, env } from "./client";
 import { codeFor, mail, mailTo, otherThan } from "./mail";
 import { type Arena, enter, makeNexa, makePerson, OTHER_PASSWORD, PASSWORD, type Person, sessionsOf, signedIn } from "./people";
@@ -95,6 +96,13 @@ describe("a new password with the code", () => {
     await ask(person.email);
     await owner`update verification set "expiresAt" = "expiresAt" - interval '15 minutes' where conta_id = ${person.conta}`;
     expect((await change(person.email, codeFor(person.email), PASSWORD)).body.erro).toEqual(refusals.codigo);
+  });
+
+  it("keeps one code when two are asked for at the same moment", async () => {
+    const make = (tx: Tx) => createCode(tx, env, ["recuperar", person.email], person.conta);
+    const [, last] = await overlap(make, make, [{}, {}]);
+    expect(await owner`select from verification where conta_id = ${person.conta}`).toHaveLength(1);
+    expect((await change(person.email, last.status === "fulfilled" ? last.value : "", OTHER_PASSWORD)).status).toBe(200);
   });
 
   it("only one of two uses at the same moment goes through", async () => {

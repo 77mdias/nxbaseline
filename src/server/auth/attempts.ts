@@ -23,6 +23,21 @@ const WRONG_GUESSES: ReadonlySet<object> = new Set([
   refusals.senha_do_gestor,
 ]);
 
+/**
+ * What an address counts as. Whoever has an IPv6 connection gets at least a /64, more addresses than anyone could count,
+ * so all of them are one. An IPv4 written as IPv6 is the IPv4.
+ */
+export function networkOf(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  // The browser rules for an address write every form of it in the same way, with at most one `::`.
+  const [start, end] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::").map((side) => side.split(":").filter(Boolean)) as [string[], string[]?];
+  const groups = end ? [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end] : [...start];
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    return groups.slice(6).map((group) => Number.parseInt(group, 16)).flatMap((pair) => [pair >> 8, pair & 255]).join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 /** Counts one on each, or on none when one of them is full. In the order given, so two requests never wait for each other. */
 async function count(db: Db, env: Env, counters: readonly Counter[]): Promise<void> {
   await db.transaction(async (tx) => {
@@ -88,8 +103,7 @@ export async function guarded<T>(
   ip: string,
   run: () => Promise<T>,
 ): Promise<T> {
-  // shortcut: an IPv6 customer owns many addresses and each one counts apart; count the /64 if that is ever abused.
-  const counters = [{ ...target, max: PER_TARGET }, { parts: ["erro_ip", ip], max: PER_ADDRESS }];
+  const counters = [{ ...target, max: PER_TARGET }, { parts: ["erro_ip", networkOf(ip)], max: PER_ADDRESS }];
   await count(db, env, counters);
   let wrong = false;
   try {
@@ -105,5 +119,5 @@ export async function guarded<T>(
 
 /** Every message that is asked for counts, so nobody can fill the inbox of someone else. */
 export function countMessage(db: Db, env: Env, targets: readonly (readonly string[])[], ip: string): Promise<void> {
-  return count(db, env, [...targets.map((parts) => ({ parts: ["envio", ...parts], max: PER_TARGET })), { parts: ["envio_ip", ip], max: PER_ADDRESS }]);
+  return count(db, env, [...targets.map((parts) => ({ parts: ["envio", ...parts], max: PER_TARGET })), { parts: ["envio_ip", networkOf(ip)], max: PER_ADDRESS }]);
 }

@@ -1,8 +1,11 @@
 import { createHmac } from "node:crypto";
+import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refusals } from "@/contracts/acesso";
+import { requireRole } from "@/server/api/access";
+import type { ApiEnv } from "@/server/env";
 import { makeArena, only, owner } from "../db/fixtures";
-import { browser, type Browser } from "./client";
+import { browser, type Browser, env, HOST } from "./client";
 import { otherThan } from "./mail";
 import { enter, makeNexa, makePerson, PASSWORD, sessionsOf, signedIn } from "./people";
 
@@ -19,6 +22,11 @@ function appCode(uri: string, step = 0): string {
   const offset = (mac.at(-1) ?? 0) & 15;
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
+
+/** A route of the panel, which has none yet. */
+const panel = new Hono<ApiEnv>().get("/nexa", requireRole("nexa"), (c) => c.json({}));
+const visitNexa = async (page: Browser) =>
+  (await panel.request(`${HOST}/nexa`, { headers: { Cookie: [...page.jar].map(([name, value]) => `${name}=${value}`).join("; ") } }, env)).status;
 
 let nexa: Awaited<ReturnType<typeof makeNexa>>;
 beforeEach(async () => {
@@ -134,6 +142,23 @@ describe("a Nexa account", () => {
     await enter(page, nexa.email, PASSWORD);
     await owner`update verification set "expiresAt" = "expiresAt" - interval '10 minutes' where conta_id = ${nexa.conta}`;
     expect((await confirm(page, appCode(uri, 1))).status).toBe(401);
+  });
+
+  it("ends the sessions from before it was marked: none of them passed the second factor", async () => {
+    const person = await makePerson(await makeArena());
+    const old = await signedIn(person.email);
+    await owner`update "user" set admin_nexa = true where id = ${person.conta}`;
+    expect(await visitNexa(old)).toBe(401);
+    expect((await old.call("GET /eu")).status).toBe(401);
+    const change = { email: `${person.conta}@outro.example`, codigo: "000000", senha: PASSWORD };
+    expect((await old.call("PUT /eu/email", { body: change })).status).toBe(401);
+
+    const page = browser();
+    await enter(page, person.email, PASSWORD);
+    const { body } = await turnOn(page);
+    expect((await confirm(page, appCode(String(body.uri)))).status).toBe(200);
+    expect(await visitNexa(page)).toBe(200);
+    expect((await page.call("GET /eu")).status).toBe(200);
   });
 
   it("does not exist for anyone else: a normal session is not one that owes a second factor", async () => {
