@@ -5,7 +5,7 @@
 export const HOME_PAGE = "/";
 export const PRIVACY_PAGE = "/privacidade";
 
-export const EMAIL = "jean.77mdiasdev@gmail.com";
+export const EMAIL = "nxbaseline@gmail.com";
 
 /** The bands of the landing that the menu and the footer point to. */
 export const SECTIONS = [

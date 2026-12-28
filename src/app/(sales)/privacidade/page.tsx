@@ -3,8 +3,8 @@ import { POLICY } from "@/components/sales/policy";
 import { shareable } from "@/components/sales/share";
 import { SideBar } from "@/components/sales/side-bar";
 
-/** Filled in on the day the page is published. Until then the publish command refuses this exact text. */
-const EFFECTIVE_DATE = "[data da publicação]";
+/** The day this version of the text goes on air. */
+const EFFECTIVE_DATE = "28 de dezembro de 2026";
 
 export const metadata = shareable(
   PRIVACY_PAGE,
@@ -23,7 +23,7 @@ export default function PrivacyPage() {
       <main className="policy">
         <div className="title">
           <h1 className="ds-text-display">Política de Privacidade</h1>
-          <p className="mt-5">{`Versão landing-2026-12-v2, vigente desde ${EFFECTIVE_DATE}.`}</p>
+          <p className="mt-5">{`Versão landing-2026-12-v4, vigente desde ${EFFECTIVE_DATE}.`}</p>
           <p className="ds-text-lede">
             Esta página explica o que acontece com os dados que você envia no formulário do NxBaseline. O sistema ainda está
             em construção e terá a própria política quando abrir.

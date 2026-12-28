@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { EMAIL } from "./links";
 
-/** The approved text of version landing-2026-12-v2, word for word. Any change to it needs a new version. */
+/** The approved text of version landing-2026-12-v4, word for word. Any change to it needs a new version. */
 export const POLICY: { id: string; title: string; body: ReactNode }[] = [
   {
     id: "responsavel",
