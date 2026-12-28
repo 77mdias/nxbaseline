@@ -11,7 +11,7 @@ allowBuilds:
   sharp: false
   workerd: false
 
-# Comes with vinext (@vercel/og > satori), which still asks for 0.7.3: a malformed ZIP hangs it (GHSA-px8p-9vwx-vf98).
-# Drop it when `pnpm why fflate` shows 0.7.5 or newer without this line.
+# satori, which comes with vinext, pins 0.7.3, whose `unzipSync` hangs on a malformed ZIP (GHSA-px8p-9vwx-vf98). Nothing
+# here calls it: this closes the alert. It stops applying by itself when satori asks for another version.
 overrides:
-  fflate: 0.7.5
+  fflate@0.7.3: 0.7.5
