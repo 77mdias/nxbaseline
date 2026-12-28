@@ -14,6 +14,9 @@ const ofManager = listRoutes(api)
   .map(({ method, path }) => `${method} ${path.replace("/api/v1", "")}`)
   .filter((route): route is AccessRoute => route in accessRoutes);
 
+/** The only one that is also for the other roles. */
+const PRIVACY = "GET /:arena/privacidade";
+
 let here: Arena;
 let there: Arena;
 let manager: Person;
@@ -46,14 +49,14 @@ const request = (from: Browser, route: AccessRoute, arena: Arena, id: string) =>
   });
 
 describe("the routes of a manager", () => {
-  it("are all here", () => expect(ofManager).toHaveLength(5));
+  it("are all here", () => expect(ofManager).toHaveLength(6));
 
   it.each(ofManager)("%s: with an id of another arena, nothing comes back and nothing changes", async (route) => {
     const before = await everything(there);
     for (const id of [other.pessoa, other.conta]) {
       const { status, body } = await request(page, route, here, id);
-      // Only the list of the team has no id of anyone in the request, so it answers about this arena.
-      expect(route === "GET /:arena/gestor/equipe" ? [200] : [404, 409]).toContain(status);
+      // These two have no id of anyone in the request, so they answer about this arena.
+      expect(["GET /:arena/gestor/equipe", PRIVACY].includes(route) ? [200] : [404, 409]).toContain(status);
       // Exactly like someone who does not exist.
       expect({ status, erro: body.erro }).toEqual({ status, erro: (await request(page, route, here, randomUUID())).body.erro });
       for (const secret of [other.pessoa, other.conta, other.email, other.telefone, there.slug]) expect(JSON.stringify(body)).not.toContain(secret);
@@ -67,8 +70,8 @@ describe("the routes of a manager", () => {
     expect(await everything(there)).toBe(before);
   });
 
-  it.each(ofManager)("%s: a student gets 403, nobody gets 401, and a manager who left gets 403 at once", async (route) => {
-    expect((await request(await signedIn(student.email), route, here, student.pessoa)).status).toBe(403);
+  it.each(ofManager)("%s: a student gets 403 where it is not for them, nobody gets 401, and a manager who left gets 403 at once", async (route) => {
+    expect((await request(await signedIn(student.email), route, here, student.pessoa)).status).toBe(route === PRIVACY ? 200 : 403);
     expect((await request(browser(), route, here, student.pessoa)).status).toBe(401);
     await owner`update vinculos set situacao = 'inativo' where pessoa_id = ${manager.pessoa}`;
     expect((await request(page, route, here, student.pessoa)).status).toBe(403);
