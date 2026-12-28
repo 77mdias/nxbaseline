@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { type Link, newManager } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { orWait, sendAccess } from "@/lib/send-access";
@@ -34,7 +35,8 @@ export function InviteManager({ arena, me, onInvited, onRefused, onClose }: Invi
   const [asked, setAsked] = useState<Invited & { answer: (sent: boolean) => void }>();
 
   function close(sent: boolean) {
-    setAsked(undefined);
+    // Out of the page before the panel under it: with both going at once, the browser could not give the focus back.
+    flushSync(() => setAsked(undefined));
     asked?.answer(sent);
   }
 

@@ -6,7 +6,7 @@ const PLACES = {
   /** A question: the whole screen in a phone, and a box from there on. */
   box: "sm:m-auto sm:h-fit sm:max-h-full sm:w-[480px] sm:rounded-panel sm:p-7",
   /** A form over what it changes: the whole screen, and a panel at the side in a computer. */
-  side: "lg:mr-0 lg:w-[480px] lg:p-7",
+  side: "lg:ml-auto lg:w-[480px] lg:p-7",
 };
 
 type DialogProps = {

@@ -55,10 +55,9 @@ function Invite({ arena }: { arena: Link["arena"] }) {
   }
 
   async function install() {
-    const asked = await ready?.prompt();
-    // The browser takes only one answer from each event.
+    // The browser takes only one question from each event: a second tap must not find it here.
     keep();
-    if (asked?.outcome === "dismissed") refuse();
+    if ((await ready?.prompt())?.outcome === "dismissed") refuse();
   }
 
   if (!due || !(iphone || ready)) return null;
