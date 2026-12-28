@@ -55,8 +55,8 @@
       // Every file goes through the Worker here, which keeps search engines away from all of them.
       "assets": { "binding": "ASSETS", "html_handling": "none", "not_found_handling": "none", "run_worker_first": true },
       "hyperdrive": [
-        { "binding": "DB_APP", "id": "PENDENTE" },
-        { "binding": "DB_AUTH", "id": "PENDENTE" }
+        { "binding": "DB_APP", "id": "9736df278b114f2ebe196c274ddd5327" },
+        { "binding": "DB_AUTH", "id": "e88c7c40fe9a4a13a475d245ad9ff21f" }
       ],
       "queues": {
         "producers": [{ "binding": "TAREFAS", "queue": "nxbaseline-hml-tarefas" }],
