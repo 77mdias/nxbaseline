@@ -209,7 +209,7 @@ describe("at the same time", () => {
     expect(await saved(other, there)).toEqual(NOTHING);
   });
 
-  it("holds without the function too: the trigger alone queues two links, and no deadlock", async () => {
+  it("holds without the function too: the trigger alone queues two links", async () => {
     const conta = await makeAccount("sem e-mail");
     const other = await makeArena();
     const link = (at: Arena, pessoa_id: string) => (tx: Tx) =>
@@ -222,6 +222,28 @@ describe("at the same time", () => {
     );
     expect(one.status).toBe("fulfilled");
     expect(two).toMatchObject({ status: "rejected", reason: { cause: { code: "23514", constraint_name: "vinculos_sem_email_uma_arena" } } });
+  });
+
+  it("does not turn into a deadlock when both already hold the lock of a foreign key on the account", async () => {
+    const conta = await makeAccount("sem e-mail");
+    const other = await makeArena();
+    const there = await makePerson(other);
+    const [one, two] = await Promise.all([owner.reserve(), owner.reserve()]);
+    try {
+      for (const connection of [one, two]) {
+        await connection`begin`;
+        await connection`select from "user" where id = ${conta} for key share`;
+      }
+      const link = { conta_id: conta, papel: "aluno" };
+      const first = one`insert into vinculos ${one({ ...link, arena_id: arena.id, pessoa_id: pessoa })}`.then(() => one`commit`);
+      const second = two`insert into vinculos ${two({ ...link, arena_id: other.id, pessoa_id: there })}`;
+      await expect(second).rejects.toMatchObject({ constraint_name: "vinculos_sem_email_uma_arena" });
+      await first;
+    } finally {
+      await Promise.all([one`rollback`, two`rollback`]);
+      one.release();
+      two.release();
+    }
   });
 });
 
