@@ -9,9 +9,10 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["next-env.d.ts", "src", "tests", "*.config.ts"]
+  "include": ["next-env.d.ts", "src", "scripts", "tests", "*.config.ts"]
 }

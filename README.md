@@ -24,7 +24,8 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 |---|---|
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Lint, tipos e testes de unidade, com as travas do repositório |
 | `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota; o `compose` precisa estar no ar |
-| `pnpm build && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker |
+| `pnpm site:build / && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
+| `pnpm site:preview` | Abre a landing já montada, como ela vai ao ar, em `http://localhost:8787`. O e-mail não sai: vira arquivo local |
 | `pnpm db:new <nome>` | Cria uma migration |
 | `./wt-run.sh --no-secrets -- pnpm db:migrate` | Aplica as migrations |
 
@@ -33,6 +34,9 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | Caminho | Conteúdo |
 |---|---|
 | `src/worker.ts` | Entrada: manda `/api/*` para o Hono e o resto para as telas; recebe a fila e a rotina |
+| `src/site.ts`, `wrangler.site.jsonc` | Entrada provisória da landing: páginas em arquivo e só a rota do pedido de demonstração |
+| `scripts/site-*.ts` | Montar e publicar a landing |
+| `src/server/email` | `sendEmail`: envio de texto para o destinatário fixo da publicação |
 | `src/server/api/<modulo>.ts` | Rotas. Todos os módulos já estão registrados: preencha o seu arquivo |
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
@@ -42,6 +46,40 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/contracts` | Contratos entre telas e API |
 | `db/migrations` | SQL do dbmate |
 | `design-system`, `DESIGN.md` | Direção visual e tokens |
+
+## Publicar a landing
+
+A landing vai ao ar antes do produto, em um Worker próprio, sem banco, fila, rotina nem login. As páginas são arquivos gerados no build, servidos sem rodar código. Só quem administra a conta da Cloudflare publica, da própria máquina.
+
+**1. Uma vez só, no painel da Cloudflare**
+
+- **Redirecionar para https.** Arquivo não passa pelo código, então quem redireciona é uma regra. No domínio `wdias.tech`, em *Rules* → *Overview*: *Create rule* → *Redirect Rule*, com estes valores, e *Deploy*.
+
+  | Campo | Valor |
+  |---|---|
+  | Rule name | `nxbaseline https` |
+  | When incoming requests match | *Wildcard pattern* |
+  | Request URL | `http://nxbaseline.wdias.tech/*` |
+  | Target URL | `https://nxbaseline.wdias.tech/${1}` |
+  | Status code | *308* |
+  | Preserve query string | marcado |
+
+  Não use *Always Use HTTPS*: ele muda o domínio inteiro, com os outros projetos.
+- **E-mail.** Em *Compute* → *Email Service* → *Email Sending*, ative `nxbaseline.wdias.tech` (*Onboard Domain*) e, em *Settings* dele, desligue *Enable email preview*, que guardaria o conteúdo dos pedidos. Em *Email Routing* → *Destination Addresses*, cadastre e confirme o endereço que vai receber os pedidos.
+
+**2. Ensaiar e publicar**
+
+```sh
+pnpm exec wrangler login     # uma vez: abre o navegador para entrar na conta da Cloudflare
+pnpm site:deploy --dry-run   # faz tudo, menos publicar; serve em qualquer branch
+pnpm site:deploy             # só da main atualizada e limpa
+```
+
+O comando confere o redirecionamento, pergunta o e-mail de destino sem mostrar o que você digita (ou lê `DEMO_EMAIL_TO`, para quem usa um gerenciador de segredos), roda lint, tipos e testes, monta as páginas, publica e confere o site no ar. O destinatário só existe na configuração do Worker: nunca em arquivo versionado, log ou linha de comando. Enquanto faltar uma página, o ensaio aceita a lista das que existem: `pnpm site:deploy --dry-run /`.
+
+**3. Voltar atrás**
+
+`pnpm site:rollback` volta para a versão anterior. Rode uma vez só: a segunda desfaz a primeira. Depois da primeira publicação não há versão anterior; para tirar do ar, remova o domínio em *Workers & Pages* → `nxbaseline` → *Settings* → *Domains & Routes*.
 
 ## Contribuir
 
@@ -63,7 +101,7 @@ O CI recusa:
 **Este repositório é público.** Não entram aqui, nem em issue, PR ou log: senha, token, chave, string de conexão, dado de cliente ou de pessoa real. Exemplos usam nomes inventados, como "Arena Exemplo". Segredos vêm do gerenciador de segredos na hora de rodar; o `.env.example` tem só os nomes.
 
 - **Escrita só da própria origem.** Todo `POST`, `PUT`, `PATCH` e `DELETE` na API exige `Origin` igual ao endereço do app; só os webhooks ficam de fora, porque não usam cookie e têm token próprio. As telas só aceitam leitura.
-- **Política de conteúdo fechada.** Script só do próprio endereço, com um nonce novo por pedido. Sem script de terceiro, `eval`, `<script>` escrito à mão ou atributo `style` no HTML do servidor.
+- **Política de conteúdo fechada.** Script só do próprio endereço, com um nonce novo por pedido ou, na landing, o hash de cada script embutido. Sem script de terceiro, `eval`, `<script>` escrito à mão ou atributo `style` no HTML do servidor.
 - **Log por lista de campos permitidos** (`src/server/log.ts`): nunca corpo de pedido, nome, contato ou documento.
 
-Achou uma falha? Não publique os detalhes em issue: peça um contato privado a [77mdias](https://github.com/77mdias).
+Achou uma falha? Não publique os detalhes em issue: [avise em privado pelo GitHub](https://github.com/77mdias/nxbaseline/security/advisories/new).

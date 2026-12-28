@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The landing, published with `pnpm site:deploy`. Never deploy this file directly: it has no e-mail recipient,
+  // which that command puts in a temporary copy, because this repository is public.
+  "name": "nxbaseline",
+  "main": "src/site.ts",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "nxbaseline.wdias.tech", "custom_domain": true }],
+  // Only what the app logs itself.
+  "observability": { "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
+  // Built by `pnpm site:build`. Files skip the Worker, so they cost no CPU and no request of the free plan.
+  "assets": {
+    "directory": "dist/site",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "send_email": [{ "name": "EMAIL" }],
+  "ratelimits": [
+    { "name": "DEMO_LIMIT_IP", "namespace_id": "7711", "simple": { "limit": 5, "period": 60 } },
+    { "name": "DEMO_LIMIT_TOTAL", "namespace_id": "7712", "simple": { "limit": 20, "period": 60 } }
+  ]
+}
