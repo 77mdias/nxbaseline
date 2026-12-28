@@ -34,16 +34,21 @@ async function describeSchema(): Promise<string[]> {
   return rows.map(({ line }) => line);
 }
 
+const temporary = async () =>
+  (await client<{ allowed: boolean }[]>`select has_database_privilege('public', current_database(), 'temporary') as allowed`)[0]?.allowed;
+
 const later = readdirSync("db/migrations").length - 1;
 
 it("goes up, down and up again to the same schema, on a server that already has the roles", async () => {
   dbmate("db:migrate", url);
   const first = await describeSchema();
   expect(first.length).toBeGreaterThan(100);
+  expect(await temporary()).toBe(false);
 
   // All but the oldest, which only sets who executes new functions.
   for (let index = 0; index < later; index++) dbmate("db:rollback", url);
   expect(await describeSchema()).toEqual([]);
+  expect(await temporary()).toBe(true);
 
   dbmate("db:migrate", url);
   expect(await describeSchema()).toEqual(first);

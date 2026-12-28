@@ -44,7 +44,7 @@ const FUNCTIONS: Record<string, string[]> = {
   "listar_arenas()": ["nx_nexa"],
   "cadastrar_arena(uuid, text, text, text, text, text, text, text)": ["nx_nexa"],
   "corrigir_arena(uuid, text, text, text)": ["nx_nexa"],
-  "convidar_primeiro_gestor(uuid, text, text, text, timestamp with time zone)": ["nx_nexa"],
+  "convidar_primeiro_gestor(uuid, text, text, text)": ["nx_nexa"],
 };
 
 /**
@@ -56,8 +56,9 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
   const allowed = Object.entries(FUNCTIONS).map(([signature, roles]) => ({ signature, roles }));
   const rows = await sql<{ violation: string }[]>`
     with functions as (
-      select p.oid, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature, p.prosecdef as definer,
-             coalesce(p.proconfig, '{}') @> array['search_path=""'] as fixed_path
+      select p.oid, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature, p.prosqlbody is not null as names_resolved,
+             -- Not an empty path: with it, types come first from the temporary schema, which is of whoever calls.
+             coalesce(p.proconfig, '{}') @> array['search_path=pg_catalog, pg_temp'] as fixed_path
       from pg_proc p where p.pronamespace = ${schema}::regnamespace
     ),
     allowed as (select * from jsonb_to_recordset(${sql.json(allowed)}) as a (signature text, roles text[])),
@@ -129,8 +130,15 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
     from functions where signature not in (select allowed.signature from allowed)
 
     union all
-    select signature || ': roda como o dono sem search_path fixo'
-    from functions where definer and not fixed_path
+    -- A body written with "return" instead of a string had its names resolved when it was created.
+    select signature || ': sem search_path = pg_catalog, pg_temp'
+    from functions where not fixed_path and not names_resolved
+
+    union all
+    select rolname || ': pode criar no banco, nem que seja temporário'
+    from pg_roles where rolname = any (${APP_ROLES}) and (
+      has_database_privilege(oid, current_database(), 'temporary, create') or has_schema_privilege(oid, ${schema}::regnamespace, 'create')
+    )
 
     union all
     -- 'public' stands for everyone, and every role would show up with it.

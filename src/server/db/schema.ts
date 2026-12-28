@@ -161,7 +161,7 @@ export const convites = pgTable("convites", {
   token_hash: text().notNull(),
   canal: text({ enum: CHANNELS }).notNull(),
   criado_em: now(),
-  expira_em: moment().notNull(),
+  expira_em: moment().notNull().default(sql`now() + interval '168 hours'`),
   aceito_em: moment(),
   anulado_em: moment(),
 });

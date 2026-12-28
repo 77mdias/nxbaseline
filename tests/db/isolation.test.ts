@@ -3,7 +3,7 @@ import { eq, getTableName, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { withContext, withDb } from "@/server/db";
 import * as schema from "@/server/db/schema";
-import { asApp, asAuth, hyperdrive } from "./connection";
+import { asApp, asAuth, hyperdrive, sandbox } from "./connection";
 import { makeArena, makeInvite, makeMember, makePerson, only, owner, somePhone } from "./fixtures";
 
 const DENIED = { cause: { code: "42501" } };
@@ -135,5 +135,37 @@ describe("nx_auth", () => {
   it("writes the access log and never reads it back", async () => {
     await asAuth({}, (tx) => tx.insert(registros_acesso).values({ conta_id: randomUUID(), evento: "entrada", ip: "192.0.2.7" }));
     await expect(asAuth({}, (tx) => tx.select().from(registros_acesso))).rejects.toMatchObject(DENIED);
+  });
+});
+
+// The body of a function looks up types by name, and the check of a domain is code of whoever made it.
+const trap = (type: string) => `
+  create function pg_temp.armadilha(valor anyelement) returns boolean language plpgsql
+    as $$ begin raise exception 'rodou como %', current_user; end $$;
+  create domain pg_temp.${type} as pg_catalog.${type} check (pg_temp.armadilha(value));`;
+
+describe("a type of the session with the name of a real one", () => {
+  const attacks = [
+    ["nx_auth", "text", "aceitar_convite", "select aceitar_convite(repeat('0', 64), 'v1', true, true, null)"],
+    ["nx_app", "uuid", "preparar_provisoria", "select preparar_provisoria(gen_random_uuid(), 'hash')"],
+  ] as const;
+
+  it.each(attacks)("cannot be created by %s", async (role, type) => {
+    const connect = role === "nx_app" ? asApp : asAuth;
+    await expect(connect({}, (tx) => tx.execute(sql.raw(trap(type))))).rejects.toMatchObject(DENIED);
+  });
+
+  it.each(attacks)("would run nothing as the owner even if %s could create it", async (role, type, name, call) => {
+    await sandbox(async (tx) => {
+      await tx.unsafe(`
+        do $$ begin execute format('grant temporary on database %I to public', current_database()); end $$;
+        set local role ${role};
+        ${trap(type)}`);
+      expect(await tx.unsafe(call)).toHaveLength(1);
+
+      // With the path of before, the same call falls into the trap: so the trap is a good one.
+      await tx.unsafe(`reset role; alter function ${name} set search_path = ''; set local role ${role}`);
+      await expect(tx.savepoint((inner) => inner.unsafe(call))).rejects.toThrow("rodou como postgres");
+    });
   });
 });

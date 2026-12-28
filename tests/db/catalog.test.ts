@@ -10,7 +10,7 @@ const CONTEXT = `
   create schema prova;
   grant usage on schema prova to nx_app;
   create function prova.arena_atual() returns uuid language sql stable
-    as $$ select nullif(current_setting('app.arena_id', true), '')::uuid $$;
+    return nullif(current_setting('app.arena_id', true), '')::uuid;
   grant execute on function prova.arena_atual() to nx_app;
 `;
 
@@ -70,6 +70,8 @@ it("catches each broken rule", async () => {
       grant execute on function prova.ver_tudo() to public;
       create function prova.listar_arenas() returns bigint language sql security definer set search_path = '' as 'select 1';
       grant execute on function prova.listar_arenas() to nx_auth, nx_nexa;
+      do $$ begin execute format('grant temporary on database %I to nx_nexa', current_database()); end $$;
+      grant create on schema prova to nx_auth;
     `);
     expect(await catalogViolations(sql, "prova")).toEqual([
       "arenas: nx_app tem acesso direto a tabela global",
@@ -79,7 +81,10 @@ it("catches each broken rule", async () => {
       "contatos: sem arena_id e fora da lista de tabelas globais",
       "lista: a visão lê com o dono e ignora a RLS",
       "listar_arenas(): nx_auth pode executar",
+      "listar_arenas(): sem search_path = pg_catalog, pg_temp",
       "nx_app: papel do app ignora a RLS",
+      "nx_auth: pode criar no banco, nem que seja temporário",
+      "nx_nexa: pode criar no banco, nem que seja temporário",
       "pessoas: tem arena_id sem RLS forçada",
       "quadras: a política aberta não confere a arena",
       "quadras: a política metade não confere a arena",
@@ -95,7 +100,7 @@ it("catches each broken rule", async () => {
       "ver_tudo(): nx_auth pode executar",
       "ver_tudo(): nx_nexa pode executar",
       "ver_tudo(): public pode executar",
-      "ver_tudo(): roda como o dono sem search_path fixo",
+      "ver_tudo(): sem search_path = pg_catalog, pg_temp",
     ]);
   });
 });

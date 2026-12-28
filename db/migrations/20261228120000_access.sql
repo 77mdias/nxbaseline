@@ -27,6 +27,20 @@ end $$;
 -- The Nexa panel connects as nx_auth and takes the other role on purpose, with `set local role nx_nexa`.
 grant nx_nexa to nx_auth with inherit false, set true;
 
+-- Nobody but the owner creates anything here, not even for one session: a temporary type or table with the name of a
+-- real one would come first in every query that does not say the schema, in the functions below and in the app.
+do $$
+begin
+  execute format('revoke temporary on database %I from public', current_database());
+  -- Whoever does not own the database only gets a warning from the line above.
+  if exists (
+    select from unnest(array['nx_app', 'nx_auth', 'nx_nexa']) papel
+    where has_database_privilege(papel, current_database(), 'temporary, create') or has_schema_privilege(papel, 'public', 'create')
+  ) then
+    raise exception 'nx_app, nx_auth e nx_nexa não podem criar nada no banco, nem temporário';
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Context of the request, set by `withContext`. Without it both are null, and no row comes back.
 -- ---------------------------------------------------------------------------
@@ -223,12 +237,16 @@ create table convites (
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   canal text not null check (canal in ('enviado_pelo_sistema', 'entregue_pelo_gestor')),
   criado_em timestamptz not null default now(),
-  expira_em timestamptz not null,
+  -- Seven days, in hours because a day depends on the time zone of whoever saves.
+  expira_em timestamptz not null default now() + interval '168 hours',
   aceito_em timestamptz,
   anulado_em timestamptz,
   primary key (arena_id, id),
   foreign key (arena_id, pessoa_id) references pessoas (arena_id, id),
-  constraint convites_um_fim_so check (aceito_em is null or anulado_em is null)
+  constraint convites_um_fim_so check (aceito_em is null or anulado_em is null),
+  -- With a date in the future, seven days could be years from now.
+  constraint convites_ate_7_dias
+    check (criado_em <= now() and expira_em > criado_em and expira_em <= criado_em + interval '168 hours')
 );
 -- One open invite for each person and role: making another one asks to void the one before.
 create unique index convites_aberto on convites (arena_id, pessoa_id, papel) where aceito_em is null and anulado_em is null;
@@ -284,10 +302,13 @@ create table auditoria (
 
 -- ---------------------------------------------------------------------------
 -- Rules a check cannot express.
+--
+-- From here on, every function fixes `search_path = pg_catalog, pg_temp`. An empty path is not enough: Postgres then
+-- looks up types in the temporary schema of the session first, and whoever calls the function chooses what is there.
 -- ---------------------------------------------------------------------------
 
 -- `when` of each trigger says what is refused; the name of the trigger reaches the app as the constraint.
-create function recusar_alteracao() returns trigger language plpgsql set search_path = '' as $$
+create function recusar_alteracao() returns trigger language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
   raise exception '%', tg_argv[0]
     using errcode = 'check_violation', constraint = tg_name, table = tg_table_name, schema = tg_table_schema;
@@ -312,10 +333,15 @@ create trigger convites_marca_unica before update on convites for each row
      or (old.anulado_em is not null and new.anulado_em is distinct from old.anulado_em))
   execute function recusar_alteracao('convite aceito ou anulado não muda mais');
 
+-- An authorization that ended does not open again: it takes another one, with its own date.
+create trigger responsaveis_fim_unico before update on responsaveis for each row
+  when (old.fim is not null and new.fim is distinct from old.fim)
+  execute function recusar_alteracao('autorização encerrada não muda mais');
+
 -- An account without a confirmed e-mail lives in one arena only, even if the link there has ended, and never
 -- manages one. Otherwise the manager of an arena, who can make a temporary password for it, would enter others.
 create function conferir_conta_do_vinculo() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   confirmado boolean;
 begin
@@ -344,12 +370,17 @@ create trigger vinculos_conta after insert or update of arena_id, conta_id, pape
 -- Someone new only comes in through `aceitar_convite`, which runs as the owner. What the app saves by itself, a
 -- promotion or a second role, is for whoever has an active link there with that same account. An ended link is not
 -- enough, and the app cannot bring it back. No `security definer`: the query goes through the RLS of who saves.
-create function conferir_vinculo_do_app() returns trigger language plpgsql set search_path = '' as $$
+-- The lock makes whoever takes that access away at the same moment wait, or makes this one wait and be refused.
+create function conferir_vinculo_do_app() returns trigger language plpgsql set search_path = pg_catalog, pg_temp as $$
 begin
-  if not exists (
-    select from public.vinculos v
-    where v.arena_id = new.arena_id and v.pessoa_id = new.pessoa_id and v.conta_id = new.conta_id and v.situacao = 'ativo'
-  ) then
+  -- Taking access away needs no other link, so it has nobody to wait for.
+  if tg_op = 'UPDATE' and new.situacao = 'inativo' then
+    return new;
+  end if;
+  perform from public.vinculos v
+  where v.arena_id = new.arena_id and v.pessoa_id = new.pessoa_id and v.conta_id = new.conta_id and v.situacao = 'ativo'
+  limit 1 for share;
+  if not found then
     raise exception 'sem convite, só quem já tem acesso na arena com esta conta'
       using errcode = 'check_violation', constraint = tg_name, table = tg_table_name, schema = tg_table_schema;
   end if;
@@ -361,17 +392,17 @@ create trigger vinculos_sem_convite before insert or update on vinculos
 
 -- ---------------------------------------------------------------------------
 -- What crosses arenas or reaches the accounts: a closed list, checked with its roles by tests/db/catalog.ts.
--- They run as the owner, so each one filters by itself. No name is looked up in a search path.
+-- They run as the owner, so each one filters by itself.
 -- ---------------------------------------------------------------------------
 
 create function arena_por_slug(p_slug text) returns table (id uuid, nome text, situacao text)
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select a.id, a.nome, a.situacao from public.arenas a where a.slug = p_slug
 $$;
 
 -- The active links of the account in the context, with the phone it signs in with there, already masked.
 create function meus_vinculos() returns table (arena_id uuid, slug text, arena text, papel text, telefone text)
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select a.id, a.slug, a.nome, v.papel, '(••) •••••-' || right(l.telefone, 4)
   from public.vinculos v
   join public.arenas a on a.id = v.arena_id
@@ -382,7 +413,7 @@ $$;
 
 -- Only in the arena of the context, and only while that person still has an active link with that account.
 create function conta_por_telefone(p_telefone text) returns uuid
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select l.conta_id
   from public.logins_telefone l
   where l.arena_id = public.arena_atual() and l.telefone = p_telefone and exists (
@@ -393,7 +424,7 @@ $$;
 
 -- What the invite page shows before the person accepts. Works only in the arena of the invite.
 create function ver_convite(p_token_hash text) returns table (arena text, papel text, telefone text)
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   -- A manager needs an e-mail, so the phone is not even offered.
   select a.nome, c.papel, case when c.papel <> 'gestor' then '(••) •••••-' || right(p.telefone_contato, 4) end
   from public.convites c
@@ -408,7 +439,7 @@ $$;
 -- The database cannot know whether the code sent by e-mail was checked: whoever calls it must do that, and
 -- change the password and the sessions, in this same transaction.
 create function aceitar_convite(p_token_hash text, p_versao text, p_termos boolean, p_maior_de_18 boolean, p_ip inet)
-returns text language plpgsql security definer set search_path = '' as $$
+returns text language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   convite public.convites;
   conta public."user";
@@ -421,7 +452,10 @@ begin
   if not found or (convite.papel = 'gestor' and p_maior_de_18 is not true) then
     return null;
   end if;
-  select * into conta from public."user" u where u.id = public.conta_atual() for no key update;
+  -- Not an e-mail that nobody confirmed, which may be of someone else, nor a Nexa account, which stays out of arenas.
+  select * into conta from public."user" u
+  where u.id = public.conta_atual() and not u.admin_nexa and (u."emailVerified" or u.email like '%@sem-email.invalid')
+  for no key update;
   if not found then
     return null;
   end if;
@@ -475,7 +509,7 @@ end $$;
 -- False for every refusal, whatever the reason. A manager and a Nexa account always have a confirmed e-mail,
 -- so that one condition leaves them out too.
 create function preparar_provisoria(p_pessoa_id uuid, p_senha_hash text) returns boolean
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   arena uuid := public.arena_atual();
   gestor uuid;
@@ -512,7 +546,7 @@ end $$;
 
 -- For the list of managers and the notices to them. The id of the account stays out.
 create function gestores_da_arena() returns table (pessoa_id uuid, nome text, email text)
-language sql stable security definer set search_path = '' as $$
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select p.id, p.nome, u.email
   from public.vinculos v
   join public.pessoas p on p.arena_id = v.arena_id and p.id = v.pessoa_id
@@ -524,7 +558,7 @@ $$;
 -- Nexa changed the e-mail of someone who lost it: each arena of the person gets a line, which names neither
 -- address nor any other arena. Run it in the transaction of the change.
 create function registrar_troca_email(p_conta_id uuid, p_motivo text) returns void
-language sql security definer set search_path = '' as $$
+language sql security definer set search_path = pg_catalog, pg_temp as $$
   insert into public.auditoria (arena_id, acao, entidade, entidade_id, campos_alterados, motivo)
   -- An empty reason breaks the closed list of `motivo`; a null one would pass.
   select distinct v.arena_id, 'email_trocado_pela_nexa', 'pessoas', v.pessoa_id, array['email'], coalesce(p_motivo, '')
@@ -535,7 +569,7 @@ $$;
 create function cadastrar_arena(
   p_organizacao_id uuid, p_organizacao_nome text, p_plano text,
   p_nome text, p_slug text, p_cnpj text, p_endereco text, p_contato_privacidade text
-) returns uuid language plpgsql security definer set search_path = '' as $$
+) returns uuid language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   organizacao uuid := p_organizacao_id;
   limite integer;
@@ -559,7 +593,7 @@ end $$;
 
 -- Null keeps what is there.
 create function corrigir_arena(p_id uuid, p_cnpj text, p_endereco text, p_contato_privacidade text) returns boolean
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 begin
   update public.arenas a set cnpj = coalesce(p_cnpj, a.cnpj), endereco = coalesce(p_endereco, a.endereco),
     contato_privacidade = coalesce(p_contato_privacidade, a.contato_privacidade)
@@ -567,12 +601,14 @@ begin
   return found;
 end $$;
 
--- Invites the first manager, or invites again when the e-mail was wrong or the link expired. It stops working
--- as soon as the arena has a manager: from then on, Nexa cannot put anyone inside.
-create function convidar_primeiro_gestor(p_arena_id uuid, p_nome text, p_email text, p_token_hash text, p_expira_em timestamptz)
-returns boolean language plpgsql security definer set search_path = '' as $$
+-- Invites the first manager, or invites again when the e-mail was wrong or the link expired. It stops working for
+-- good when someone accepts, even if the arena is left without a manager later: from then on it has data of people,
+-- and Nexa cannot put anyone inside. Each invite leaves a line that the manager will see.
+create function convidar_primeiro_gestor(p_arena_id uuid, p_nome text, p_email text, p_token_hash text)
+returns boolean language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   pessoa uuid;
+  convite uuid;
 begin
   -- Two locks: one against another call of this function, one against someone accepting right now.
   perform from public.arenas a where a.id = p_arena_id for update;
@@ -582,7 +618,7 @@ begin
   select c.pessoa_id into pessoa from public.convites c
   where c.arena_id = p_arena_id and c.papel = 'gestor' and c.aceito_em is null and c.anulado_em is null
   for update;
-  if exists (select from public.vinculos v where v.arena_id = p_arena_id and v.papel = 'gestor' and v.situacao = 'ativo') then
+  if exists (select from public.vinculos v where v.arena_id = p_arena_id and v.papel = 'gestor') then
     return false;
   end if;
   if pessoa is null then
@@ -593,19 +629,21 @@ begin
     where c.arena_id = p_arena_id and c.pessoa_id = pessoa and c.papel = 'gestor' and c.aceito_em is null and c.anulado_em is null;
     update public.pessoas p set nome = p_nome, email_contato = p_email where p.arena_id = p_arena_id and p.id = pessoa;
   end if;
-  insert into public.convites (arena_id, pessoa_id, papel, token_hash, canal, expira_em)
-  values (p_arena_id, pessoa, 'gestor', p_token_hash, 'enviado_pelo_sistema', p_expira_em);
+  insert into public.convites (arena_id, pessoa_id, papel, token_hash, canal)
+  values (p_arena_id, pessoa, 'gestor', p_token_hash, 'enviado_pelo_sistema') returning id into convite;
+  insert into public.auditoria (arena_id, acao, entidade, entidade_id)
+  values (p_arena_id, 'gestor_convidado_pela_nexa', 'convites', convite);
   return true;
 end $$;
 
--- Nothing about people: only whether someone already manages the arena.
+-- Nothing about people: only whether someone ever managed the arena, which is when Nexa can no longer invite.
 create function listar_arenas() returns table (
   id uuid, organizacao_id uuid, organizacao text, plano text, teste_ate timestamptz, nome text, slug text,
-  cnpj text, endereco text, contato_privacidade text, situacao text, criado_em timestamptz, tem_gestor boolean
-) language sql stable security definer set search_path = '' as $$
+  cnpj text, endereco text, contato_privacidade text, situacao text, criado_em timestamptz, teve_gestor boolean
+) language sql stable security definer set search_path = pg_catalog, pg_temp as $$
   select a.id, o.id, o.nome, o.plano, o.teste_ate, a.nome, a.slug,
     a.cnpj, a.endereco, a.contato_privacidade, a.situacao, a.criado_em,
-    exists (select from public.vinculos v where v.arena_id = a.id and v.papel = 'gestor' and v.situacao = 'ativo')
+    exists (select from public.vinculos v where v.arena_id = a.id and v.papel = 'gestor')
   from public.arenas a join public.organizacoes o on o.id = a.organizacao_id
   order by a.nome, a.id
 $$;
@@ -664,16 +702,17 @@ grant execute on function meus_vinculos(), conta_por_telefone(text), ver_convite
   aceitar_convite(text, text, boolean, boolean, inet) to nx_auth;
 grant execute on function registrar_troca_email(uuid, text), listar_arenas(),
   cadastrar_arena(uuid, text, text, text, text, text, text, text), corrigir_arena(uuid, text, text, text),
-  convidar_primeiro_gestor(uuid, text, text, text, timestamptz) to nx_nexa;
+  convidar_primeiro_gestor(uuid, text, text, text) to nx_nexa;
 
 -- migrate:down
 
 drop table auditoria, aceites, responsaveis, convites, logins_telefone, vinculos, pessoas, arenas, organizacoes,
   registros_acesso, tentativas_login, "twoFactor", verification, account, session, "user";
+do $$ begin execute format('grant temporary on database %I to public', current_database()); end $$;
 drop function arena_atual(), conta_atual(), recusar_alteracao(), conferir_conta_do_vinculo(), conferir_vinculo_do_app(),
   arena_por_slug(text),
   meus_vinculos(), conta_por_telefone(text), ver_convite(text),
   aceitar_convite(text, text, boolean, boolean, inet), preparar_provisoria(uuid, text), gestores_da_arena(),
   registrar_troca_email(uuid, text), listar_arenas(), cadastrar_arena(uuid, text, text, text, text, text, text, text),
-  corrigir_arena(uuid, text, text, text), convidar_primeiro_gestor(uuid, text, text, text, timestamptz);
+  corrigir_arena(uuid, text, text, text), convidar_primeiro_gestor(uuid, text, text, text);
 -- The roles stay: they belong to the whole server, and another database may use them. Here they reach nothing.

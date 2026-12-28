@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ArenaRole } from "@/contracts/acesso";
-import { user, vinculos } from "@/server/db/schema";
+import type { Tx } from "@/server/db";
+import { responsaveis, user, vinculos } from "@/server/db/schema";
 import { asApp, asAuth, asNexa } from "./connection";
-import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, owner, somePhone } from "./fixtures";
+import { hashOf, makeAccount, makeArena, makeLink, makeMember, makePerson, only, overlap, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
 
@@ -50,9 +51,7 @@ const listed = async (id: string) =>
 
 const invite = (id: string, token: string, email = "gestora@exemplo.example") =>
   asNexa(async (tx) =>
-    only(await tx.execute<{ ok: boolean }>(sql`
-      select convidar_primeiro_gestor(${id}, 'Gestora', ${email}, ${token}, now() + interval '7 days') as ok
-    `)).ok);
+    only(await tx.execute<{ ok: boolean }>(sql`select convidar_primeiro_gestor(${id}, 'Gestora', ${email}, ${token}) as ok`)).ok);
 
 const linksOf = (contaId?: string) => asAuth({ contaId }, async (tx) => [...(await tx.execute(sql`select * from meus_vinculos()`))]);
 
@@ -86,6 +85,16 @@ describe("an account without a confirmed e-mail", () => {
     await makeLink(other, there, conta, "gestor");
   });
 });
+
+const bothHere = () => [{ arenaId: arena.id }, { arenaId: arena.id }] as [object, object];
+const promote = (pessoa_id: string, conta_id: string) => (tx: Tx) =>
+  tx.insert(vinculos).values({ arena_id: arena.id, pessoa_id, conta_id, papel: "gestor" }).then(() => "done");
+// Two commands: the second one sees what was saved while the first one waited.
+const removeAll = (pessoa_id: string) => async (tx: Tx) => {
+  await tx.select().from(vinculos).where(eq(vinculos.pessoa_id, pessoa_id)).for("update");
+  await tx.update(vinculos).set({ situacao: "inativo" }).where(eq(vinculos.pessoa_id, pessoa_id));
+  return "done";
+};
 
 describe("a link the app makes by itself, without an invite", () => {
   const REFUSED = violation("vinculos_sem_convite");
@@ -126,6 +135,40 @@ describe("a link the app makes by itself, without an invite", () => {
     await setStatus(pessoa, "inativo");
     await expect(link(pessoa, conta, "gestor")).rejects.toMatchObject(REFUSED);
     await expect(setStatus(pessoa, "ativo")).rejects.toMatchObject(REFUSED);
+    expect(await rolesOf(pessoa)).toEqual([]);
+  });
+
+  describe("while another manager takes away the only access of the person", () => {
+    it("refuses the promotion that comes second", async () => {
+      const { pessoa, conta } = await makeMember(arena, "aluno");
+      const [removal, promotion] = await overlap(removeAll(pessoa), promote(pessoa, conta), bothHere(), asApp);
+      expect(removal.status).toBe("fulfilled");
+      expect(promotion).toMatchObject({ status: "rejected", reason: REFUSED });
+      expect(await rolesOf(pessoa)).toEqual([]);
+    });
+
+    it("makes the removal that comes second wait, and take the new role too", async () => {
+      const { pessoa, conta } = await makeMember(arena, "aluno");
+      const results = await overlap(promote(pessoa, conta), removeAll(pessoa), bothHere(), asApp);
+      expect(results.map(({ status }) => status)).toEqual(["fulfilled", "fulfilled"]);
+      expect(await rolesOf(pessoa)).toEqual([]);
+    });
+  });
+
+  it("lets one role be taken away while someone else takes away them all", async () => {
+    const { pessoa, conta } = await makeMember(arena, "aluno");
+    await makeLink(arena, pessoa, conta, "professor");
+    const remove = (tx: Tx, papel: ArenaRole) =>
+      tx.update(vinculos).set({ situacao: "inativo" }).where(and(eq(vinculos.pessoa_id, pessoa), eq(vinculos.papel, papel)));
+    await asApp({ arenaId: arena.id }, async (all) => {
+      await remove(all, "aluno");
+      // If this one waited for the lock above, neither could go on.
+      await asApp({ arenaId: arena.id }, async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '1s'`);
+        await remove(tx, "professor");
+      });
+      await remove(all, "professor");
+    });
     expect(await rolesOf(pessoa)).toEqual([]);
   });
 });
@@ -265,6 +308,22 @@ describe("a temporary password", () => {
   });
 });
 
+describe("the authorization of a guardian", () => {
+  it("ends once: the app cannot open it again, nor change when it ended", async () => {
+    const menor_id = await makePerson(arena);
+    const responsavel_id = await makePerson(arena);
+    const alter = (values: { fim?: Date | null; login_do_menor?: boolean }) =>
+      asApp({ arenaId: arena.id }, (tx) => tx.update(responsaveis).set(values).where(eq(responsaveis.menor_id, menor_id)));
+    await asApp({ arenaId: arena.id }, (tx) => tx.insert(responsaveis).values({ arena_id: arena.id, menor_id, responsavel_id, parentesco: "mae" }));
+    await alter({ login_do_menor: true });
+    await alter({ fim: new Date(Date.now() + 1000) });
+    for (const fim of [null, new Date(Date.now() + 5000)]) {
+      await expect(alter({ fim })).rejects.toMatchObject(violation("responsaveis_fim_unico"));
+    }
+    await alter({ login_do_menor: false });
+  });
+});
+
 describe("the managers of an arena", () => {
   it("are the active ones, without the id of the account", async () => {
     const { pessoa, conta } = await makeMember(arena, "gestor");
@@ -308,7 +367,7 @@ describe("the Nexa panel", () => {
   it("registers arenas up to the limit of the plan, and corrects what the privacy terms need", async () => {
     const one = await register();
     const row = await listed(one.id);
-    expect(row).toMatchObject({ slug: one.slug, plano: "pro", cnpj: null, tem_gestor: false, situacao: "ativa" });
+    expect(row).toMatchObject({ slug: one.slug, plano: "pro", cnpj: null, teve_gestor: false, situacao: "ativa" });
     await expect(register({ organizacao: String(row?.organizacao_id) })).rejects.toMatchObject(violation("organizacoes_limite_unidades"));
 
     const premium = String((await listed((await register({ plano: "premium" })).id))?.organizacao_id);
@@ -322,7 +381,7 @@ describe("the Nexa panel", () => {
     expect(await correct(randomUUID(), null, null)).toBe(false);
   });
 
-  it("invites the first manager again while there is none, and never after", async () => {
+  it("invites the first manager again until one accepts, and never after, not even when none is left", async () => {
     const { id } = await register();
     const [wrong, right] = [hashOf(randomUUID()), hashOf(randomUUID())];
     expect(await invite(id, wrong, "errado@exemplo.example")).toBe(true);
@@ -337,12 +396,21 @@ describe("the Nexa panel", () => {
         only(await tx.execute<{ papel: string | null }>(sql`select aceitar_convite(${token}, 'v1', true, true, null) as papel`)).papel);
     expect(await accept(wrong)).toBeNull();
     expect(await accept(right)).toBe("gestor");
-    expect(await listed(id)).toMatchObject({ tem_gestor: true });
+    expect(await listed(id)).toMatchObject({ teve_gestor: true });
 
-    // An invite of the manager stays as it is.
-    const colleague = await makeInvite({ id }, await makePerson({ id }), "gestor");
-    expect(await invite(id, hashOf(randomUUID()))).toBe(false);
-    expect([...(await owner`select anulado_em from convites where token_hash = ${colleague}`)]).toEqual([{ anulado_em: null }]);
-    expect(await invite(randomUUID(), hashOf(randomUUID()))).toBe(false);
+    const refuses = async () => {
+      expect(await invite(id, hashOf(randomUUID()))).toBe(false);
+      expect(await invite(randomUUID(), hashOf(randomUUID()))).toBe(false);
+    };
+    await refuses();
+    await owner`update vinculos set situacao = 'inativo' where arena_id = ${id}`;
+    await refuses();
+    expect(await listed(id)).toMatchObject({ teve_gestor: true });
+
+    // One line for each invite that went out, and none for a refusal.
+    const lines = await owner`
+      select a.quem_id, a.entidade, c.token_hash from auditoria a join convites c on c.arena_id = a.arena_id and c.id = a.entidade_id
+      where a.arena_id = ${id} and a.acao = 'gestor_convidado_pela_nexa' order by c.token_hash = ${right}`;
+    expect([...lines]).toEqual([wrong, right].map((token_hash) => ({ quem_id: null, entidade: "convites", token_hash })));
   });
 });

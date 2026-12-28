@@ -1,8 +1,10 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll } from "vitest";
+import { afterAll, expect } from "vitest";
 import type { ArenaRole } from "@/contracts/acesso";
-import { ownerUrl } from "./connection";
+import type { Tx } from "@/server/db";
+import { asAuth, ownerUrl } from "./connection";
 
 /** Prepares and checks as the owner. What is being proved always runs as nx_app or nx_auth. */
 export const owner = postgres(ownerUrl, { max: 4, onnotice: () => {} });
@@ -60,10 +62,36 @@ export async function makeInvite(
   arena: Id,
   pessoa_id: string,
   papel: ArenaRole = "aluno",
-  more: { expira_em?: Date; anulado_em?: Date; aceito_em?: Date } = {},
+  more: { criado_em?: Date; expira_em?: Date; anulado_em?: Date; aceito_em?: Date } = {},
 ): Promise<string> {
   const token_hash = hashOf(randomUUID());
   const invite = { arena_id: arena.id, pessoa_id, papel, token_hash, canal: "enviado_pelo_sistema", expira_em: new Date(Date.now() + 60_000), ...more };
   await owner`insert into convites ${owner(invite)}`;
   return token_hash;
+}
+
+/** Runs `second` while the transaction of `first` is still open, and lets `first` finish only once `second` waits for it. */
+export async function overlap<T>(first: (tx: Tx) => Promise<T>, second: (tx: Tx) => Promise<T>, context: [object, object], connect = asAuth) {
+  const held = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const one = connect(context[0], async (tx) => {
+    const result = await first(tx);
+    started.resolve();
+    await held.promise;
+    return result;
+  });
+  // `one` is here too: if it fails, there is nothing to wait for.
+  await Promise.race([started.promise, one]);
+  let pid = 0;
+  const two = connect(context[1], async (tx) => {
+    pid = only(await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).pid;
+    return second(tx);
+  });
+  const waiting = async () => (await owner`select from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`).length > 0;
+  try {
+    await expect.poll(waiting, { timeout: 3000 }).toBe(true);
+  } finally {
+    held.resolve();
+  }
+  return Promise.allSettled([one, two]);
 }

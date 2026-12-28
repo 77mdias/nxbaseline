@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Tx, withContext, withDb } from "@/server/db";
 import { convites, vinculos } from "@/server/db/schema";
 import { asApp, asAuth, ownerUrl } from "./connection";
-import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, owner, somePhone } from "./fixtures";
+import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, overlap, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
 type Declared = { termos?: boolean; maior?: boolean | null };
@@ -55,7 +55,7 @@ describe("seeing an invite", () => {
 describe("an invite that is not good", () => {
   const past = new Date(Date.now() - 1000);
   it.each([
-    ["expired", async () => makeInvite(arena, pessoa, "aluno", { expira_em: past })],
+    ["expired", async () => makeInvite(arena, pessoa, "aluno", { criado_em: new Date(Date.now() - 60_000), expira_em: past })],
     ["voided", async () => makeInvite(arena, pessoa, "aluno", { anulado_em: past })],
     ["used", async () => makeInvite(arena, pessoa, "aluno", { aceito_em: past })],
     ["made up", async () => hashOf(randomUUID())],
@@ -115,6 +115,16 @@ describe("accepting", () => {
     expect(await saved(arena, pessoa)).toEqual(NOTHING);
   });
 
+  it.each([
+    ["with a real e-mail nobody confirmed", (id: string) => owner`update "user" set email = ${`${id}@exemplo.example`} where id = ${id}`, "sem e-mail"],
+    ["of Nexa", (id: string) => owner`update "user" set admin_nexa = true where id = ${id}`, "com e-mail"],
+  ] as const)("refuses an account %s, with nothing saved", async (_case, change, kind) => {
+    const conta = await makeAccount(kind);
+    await change(conta);
+    expect(await acceptAs(arena, conta, await makeInvite(arena, pessoa))).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+  });
+
   it("refuses an account without e-mail from another arena, even when the link there has ended", async () => {
     const conta = await makeAccount("sem e-mail");
     const other = await makeArena();
@@ -153,32 +163,6 @@ describe("accepting", () => {
     });
   });
 });
-
-/** Runs `second` while the transaction of `first` is still open, and lets `first` finish only once `second` waits for it. */
-async function overlap<T>(first: (tx: Tx) => Promise<T>, second: (tx: Tx) => Promise<T>, context: [object, object], connect = asAuth) {
-  const held = Promise.withResolvers<void>();
-  const started = Promise.withResolvers<void>();
-  const one = connect(context[0], async (tx) => {
-    const result = await first(tx);
-    started.resolve();
-    await held.promise;
-    return result;
-  });
-  // `one` is here too: if it fails, there is nothing to wait for.
-  await Promise.race([started.promise, one]);
-  let pid = 0;
-  const two = connect(context[1], async (tx) => {
-    pid = only(await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).pid;
-    return second(tx);
-  });
-  const waiting = async () => (await owner`select from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`).length > 0;
-  try {
-    await expect.poll(waiting, { timeout: 3000 }).toBe(true);
-  } finally {
-    held.resolve();
-  }
-  return Promise.allSettled([one, two]);
-}
 
 describe("at the same time", () => {
   it("lets only one of two accounts use the same invite", async () => {
@@ -276,6 +260,11 @@ describe("the person of an invite", () => {
   });
 });
 
+const dated = (criado_em: Date | undefined, expira_em: Date) =>
+  asApp({ arenaId: arena.id }, (tx) =>
+    tx.insert(convites).values({ arena_id: arena.id, pessoa_id: pessoa, papel: "aluno", token_hash: hashOf(randomUUID()), canal: "entregue_pelo_gestor", criado_em, expira_em }),
+  );
+
 describe("the marks of an invite", () => {
   const LOCKED = { code: "23514", constraint_name: "convites_marca_unica" };
 
@@ -294,6 +283,21 @@ describe("the marks of an invite", () => {
     await change({ anulado_em: new Date() });
     await expect(change({ anulado_em: null })).rejects.toMatchObject({ cause: LOCKED });
     expect(await acceptAs(arena, await makeAccount("com e-mail"), token)).toBeNull();
+  });
+
+  it("keep an invite good for 7 days at most, however it is dated", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const from = (days: number) => new Date(Date.now() + days * day);
+    for (const [criado_em, expira_em] of [
+      [undefined, from(36_500)],
+      [undefined, from(7.01)],
+      [undefined, from(-1)],
+      // Dated in the future, it would be good for years.
+      [from(3650), from(3655)],
+    ] as const) {
+      await expect(dated(criado_em, expira_em)).rejects.toMatchObject({ cause: { constraint_name: "convites_ate_7_dias" } });
+    }
+    await dated(undefined, from(6.99));
   });
 
   it("leave one open invite for each person and role", async () => {
