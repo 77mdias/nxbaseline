@@ -111,7 +111,7 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
       >
         {(errors) => (
           <>
-            {/* The fields of the first step stay in the form, only out of sight, so that nothing typed is lost. */}
+            {/* What the other step asks stays in the form, only out of sight, so that nothing typed or ticked is lost. */}
             <div className={step === "code" ? "hidden" : "grid gap-5"}>
               {telefone ? (
                 <RadioField
@@ -149,32 +149,30 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
             <div className={step === "code" && !passwordRefused ? "hidden" : undefined}>
               <NewPasswordField error={errors.senha} label="Senha" rule={manager ? PASSWORD_RULE.gestor : PASSWORD_RULE.pessoa} />
             </div>
-            {last && (
-              <div className="grid gap-1">
-                {manager && <Adult error={errors.maior_de_18} />}
-                <CheckField
-                  error={errors.termos}
-                  label={
-                    <>
-                      Li e aceito os{" "}
-                      <a className="font-bold text-brand underline" href="/termos" rel="noreferrer" target="_blank">
-                        Termos de Uso
-                      </a>
-                      .
-                    </>
-                  }
-                  name="termos"
-                  required
-                />
-                <p className="text-base">
-                  A{" "}
-                  <a className="font-bold text-brand underline" href="/privacidade" rel="noreferrer" target="_blank">
-                    Política de Privacidade
-                  </a>{" "}
-                  explica quais dados usamos e por quê.
-                </p>
-              </div>
-            )}
+            <div className={last ? "grid gap-1" : "hidden"}>
+              {manager && <Adult error={errors.maior_de_18} />}
+              <CheckField
+                error={errors.termos}
+                label={
+                  <>
+                    Li e aceito os{" "}
+                    <a className="font-bold text-brand underline" href="/termos" rel="noreferrer" target="_blank">
+                      Termos de Uso
+                    </a>
+                    .
+                  </>
+                }
+                name="termos"
+                required
+              />
+              <p className="text-base">
+                A{" "}
+                <a className="font-bold text-brand underline" href="/privacidade" rel="noreferrer" target="_blank">
+                  Política de Privacidade
+                </a>{" "}
+                explica quais dados usamos e por quê.
+              </p>
+            </div>
           </>
         )}
       </EntryForm>

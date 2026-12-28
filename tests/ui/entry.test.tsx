@@ -418,11 +418,17 @@ describe("an invite", () => {
     expect(open).toHaveBeenCalledExactlyOnceWith("/arena-exemplo/eu/aulas?aviso=entrou");
   });
 
-  it("changes the e-mail without losing the password", async () => {
-    show(views.so_email);
-    await typeEmail();
+  it("changes the e-mail without losing the password or what was accepted", async () => {
+    show(views.gestor);
+    await typeEmail("uma senha bem boa");
+    for (const box of screen.getAllByRole("checkbox")) await user.click(box);
     await press("Trocar o e-mail");
-    expect([field("Seu e-mail").value, field("Senha").value]).toEqual(["maria@exemplo.example", "uma senha boa"]);
+    expect([field("Seu e-mail").value, field("Senha").value]).toEqual(["maria@exemplo.example", "uma senha bem boa"]);
+    answer(examples["POST /:arena/convites/:token/codigo"].respostas.sempre);
+    await press("Continuar");
+    await title("Confira o seu e-mail.");
+    expect(screen.getAllByRole<HTMLInputElement>("checkbox").map(({ checked }) => checked)).toEqual([true, true]);
+    expect(field("Código de 6 números").value).toBe("");
   });
 
   it("brings the password back when only it is refused, with the code still there", async () => {
