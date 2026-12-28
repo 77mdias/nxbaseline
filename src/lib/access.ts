@@ -2,10 +2,11 @@ import { forbidden, notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { type AccessAnswer, type AccessRoute, type ArenaRole, type Link, slug } from "@/contracts/acesso";
 import type { ErrorBody, ErrorCode } from "@/contracts/error";
+import { log } from "@/server/log";
 import { readApi } from "./api";
 import { signInAgainPath } from "./entry";
 
-/** The API failed, and has already logged it. `screen` turns this into the error page. */
+/** Already logged. `screen` turns this into the error page. */
 export class ApiFailed extends Error {}
 
 type Read<R extends AccessRoute> = { answer: AccessAnswer<R>; code?: undefined } | { answer?: undefined; code: ErrorCode };
@@ -17,7 +18,8 @@ async function read<R extends AccessRoute>(route: R, path: string, expected: Err
   if (response.ok && body) return { answer: body as AccessAnswer<R> };
   const code = (body as Partial<ErrorBody> | null)?.erro?.codigo;
   if (code && expected.includes(code)) return { code };
-  // The path stays out: the one of an invite has its token.
+  // The route as the contract writes it, and never the path: the one of an invite has its token.
+  log({ evento: "erro_tela", rota: route, codigo: response.status });
   throw new ApiFailed(`${route}: ${response.status}`);
 }
 
