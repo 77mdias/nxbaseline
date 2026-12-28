@@ -8,10 +8,10 @@ import { Invite, type InviteView } from "@/components/entry/invite";
 import { RecoverPage } from "@/components/entry/recover-page";
 import { SignIn } from "@/components/entry/sign-in";
 import { SignOut } from "@/components/entry/sign-out";
-import { SUPPORT_CONTACT } from "@/components/entry/support";
 import { PASSWORD_RULE, refusals, signInAnswer } from "@/contracts/acesso";
 import { accessExamples as examples } from "@/contracts/acesso-exemplos";
 import { ERROR_STATUS, type ErrorBody } from "@/contracts/error";
+import { SUPPORT_CONTACT } from "@/lib/support";
 
 const request = vi.fn<typeof fetch>();
 const open = vi.fn<(address: string | URL) => void>();
@@ -272,8 +272,8 @@ describe("recovering the password", () => {
   it("tells who has no e-mail, or lost it, where to go", () => {
     render(<RecoverPage />);
     expect(screen.getByText(/^Entra só com telefone\? Peça uma senha provisória na recepção da arena\./)).toBeTruthy();
-    expect(screen.getByText(/^Não abre mais este e-mail\?/).textContent).toContain(`em ${SUPPORT_CONTACT}.`);
-    expect(SUPPORT_CONTACT).toBe("[contato a confirmar]");
+    expect(screen.getByText(/^Não abre mais este e-mail\?/).textContent).toContain(`em ${SUPPORT_CONTACT}. Conferimos`);
+    expect(screen.getByRole("link", { name: SUPPORT_CONTACT }).getAttribute("href")).toBe("mailto:contato@nxbaseline.wdias.tech");
   });
 
   it("shows the rule before any error, and changes the password with a pasted code", async () => {
