@@ -1,4 +1,4 @@
-import { globSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer } from "./server";
 
@@ -72,7 +72,7 @@ it("serves the hashed files with a long cache, but not the 404 of a missing one"
 });
 
 it("sends every other file through the Worker: a new one goes in `run_worker_first`, in wrangler.jsonc", async () => {
-  const files = globSync("**/*.*", { cwd: "dist/client" }).filter((file) => !file.startsWith("_next/static/"));
+  const files = readdirSync("dist/client", { recursive: true, encoding: "utf8" }).filter((file) => !file.startsWith("_next/static/"));
   expect(files).toContain("favicon.svg");
   const responses = await Promise.all(files.map((file) => fetch(`${origin}/${file}`)));
   expect(files.filter((_file, index) => !responses[index]?.headers.has("Content-Security-Policy"))).toEqual([]);
