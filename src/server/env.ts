@@ -8,8 +8,17 @@ export interface Env {
   /** Role `nx_auth`: sign-in tables. */
   DB_AUTH: Hyperdrive;
   TAREFAS: Queue<Task>;
-  /** Only the landing (`wrangler.site.jsonc`) has the next three. The recipient is set in the binding. */
+  /** In the app, writes to whoever the code says. In the landing (`wrangler.site.jsonc`), only to the recipient set there. */
   EMAIL?: SendEmail;
+  /** 30 requests per minute for each address, on the routes that sign someone in. Not exact, like the two below. */
+  ENTRY_LIMIT_IP: RateLimit;
+  /** Signs the sessions. */
+  BETTER_AUTH_SECRET: string;
+  /** Key of the hashes in `tentativas_login`. */
+  CHAVE_HASH_V1: string;
+  /** Where development e-mails go. Only compose.yaml fills it in. */
+  MAILPIT_URL?: string;
+  /** Only the landing has the next two. */
   /** 5 requests per minute for each address. */
   DEMO_LIMIT_IP?: RateLimit;
   /** 20 requests per minute from everyone. Cloudflare counts both limits by location, and not exactly. */

@@ -307,6 +307,9 @@ export const refusals = {
   arena: { codigo: "nao_encontrado", mensagem: "Não achamos esta arena. Confira o link com quem te passou." },
   trocar_senha: { codigo: "trocar_senha", mensagem: "Crie a sua senha para continuar." },
   codigo: inField("codigo", "Este código não vale. Confira ou peça outro."),
+  codigo_reserva: inField("codigo_reserva", "Este código de reserva não vale. Tente outro."),
+  /** Asked to turn it on again: a session alone must not change what the account already uses. */
+  segundo_fator_ligado: { codigo: "conflito", mensagem: "O segundo fator já está ligado nesta conta." },
   // About the new password, and only after the right code: before it, `gestor` or `nexa` would tell whose e-mail
   // it is. None of them uses up the code, so the person only has to type another password.
   senha_repetida: inField("senha", "Escolha uma senha diferente da atual."),
@@ -369,7 +372,11 @@ export const accessRoutes = {
     resposta: signInAnswer,
     erros: ["validacao", "sem_sessao", "muitas_tentativas"],
   },
-  "POST /2fa": { pedido: secondFactor, resposta: secondFactorAnswer, erros: ["validacao", "sem_sessao", "muitas_tentativas"] },
+  "POST /2fa": {
+    pedido: secondFactor,
+    resposta: secondFactorAnswer,
+    erros: ["validacao", "sem_sessao", "conflito", "muitas_tentativas"],
+  },
 
   "GET /eu": { resposta: me, erros: SESSION },
   "GET /eu/vinculos": { resposta: z.strictObject({ vinculos: z.array(link) }), erros: SESSION },

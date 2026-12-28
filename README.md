@@ -37,7 +37,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/worker.ts` | Entrada: manda `/api/*` para o Hono e o resto para as telas; recebe a fila e a rotina |
 | `src/site.ts`, `wrangler.site.jsonc` | Entrada provisória da landing: páginas em arquivo e só a rota do pedido de demonstração |
 | `scripts/site-*.ts` | Montar e publicar a landing |
-| `src/server/email` | `sendEmail`: envio de texto para o destinatário fixo da publicação |
+| `src/server/email` | `sendEmail`: texto para o destinatário fixo da landing. `sendEmailTo`: texto do app para uma pessoa; no `compose`, a mensagem cai no Mailpit |
 | `src/server/api/<modulo>.ts` | Rotas. Todos os módulos já estão registrados: preencha o seu arquivo |
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
