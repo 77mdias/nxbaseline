@@ -43,8 +43,9 @@ try {
     writeFileSync(`${OUT}/${page === "/" ? "index" : page.slice(1)}.html`, html);
   }
 
+  // Three parts, because one alone would be the address of an arena, looked up in the database.
   // One file for any missing address: hydration would compare it with the address where it was saved.
-  const notFound = (await capture("/pagina-que-nao-existe", 404))
+  const notFound = (await capture("/pagina/que/nao-existe", 404))
     .replaceAll(/<script[\s\S]*?<\/script>/g, "")
     .replaceAll(/<link rel="modulepreload"[^>]*>/g, "");
   writeFileSync(`${OUT}/404.html`, notFound);
