@@ -342,6 +342,7 @@ describe("registering an arena", () => {
     await press("Cadastrar e convidar");
     await user.click(box().getByRole("button", { name: "Voltar" }));
     await vi.waitFor(() => expect(focused()).toBe(button("Cadastrar e convidar")));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     await press("Cadastrar e convidar");
     // What the browser does on Esc.
     act(() => screen.getByRole<HTMLDialogElement>("dialog").close());
@@ -537,6 +538,18 @@ describe("changing a lost e-mail", () => {
     });
     expect([field("E-mail atual da conta").value, field(CODE).value, field("Conferi a identidade desta pessoa.").checked]).toEqual(["", "", false]);
     expect(focused()).toBe(screen.getByRole("heading", { level: 1 }));
+  });
+
+  it("the second tap of a double one changes nothing of what was under the question", async () => {
+    render(<ChangeEmail />);
+    await fillChange();
+    await press("Trocar e-mail");
+    await user.click(box().getByRole("button", { name: "Voltar" }));
+    await user.click(field("Conferi a identidade desta pessoa."));
+    expect(field("Conferi a identidade desta pessoa.").checked).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await user.click(field("Conferi a identidade desta pessoa."));
+    expect(field("Conferi a identidade desta pessoa.").checked).toBe(false);
   });
 
   const CONTAS = examples["POST /nexa/contas/trocar-email"].recusas;

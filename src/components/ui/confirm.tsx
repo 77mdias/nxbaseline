@@ -1,8 +1,13 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "./button";
+
+function ignore(event: MouseEvent) {
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 type Question = { title: string; body: ReactNode; yes: string };
 
@@ -12,6 +17,7 @@ type Question = { title: string; body: ReactNode; yes: string };
  */
 export function useConfirm(): [ReactNode, (question: Question) => Promise<boolean>] {
   const [question, setQuestion] = useState<Question>();
+  const [justClosed, setJustClosed] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const answer = useRef<(yes: boolean) => void>(undefined);
@@ -27,6 +33,22 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
       heading.current?.focus();
     });
 
+  // With the box gone, the second tap of a double one would land on what was under it, and could change a field.
+  useEffect(() => {
+    if (!justClosed) return;
+    addEventListener("click", ignore, true);
+    const timer = setTimeout(() => setJustClosed(false), 500);
+    return () => {
+      removeEventListener("click", ignore, true);
+      clearTimeout(timer);
+    };
+  }, [justClosed]);
+
+  function close(result?: "yes") {
+    dialog.current?.close(result);
+    setJustClosed(true);
+  }
+
   const box = (
     <dialog
       aria-labelledby={id}
@@ -41,8 +63,8 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
           </h2>
           <div className="grid gap-2 wrap-anywhere">{question.body}</div>
           <div className="flex flex-wrap gap-x-5 gap-y-3 max-sm:flex-col">
-            <Button onClick={() => dialog.current?.close("yes")}>{question.yes}</Button>
-            <Button className="min-h-12.5!" onClick={() => dialog.current?.close()} variant="outline">
+            <Button onClick={() => close("yes")}>{question.yes}</Button>
+            <Button className="min-h-12.5!" onClick={() => close()} variant="outline">
               Voltar
             </Button>
           </div>
