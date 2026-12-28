@@ -1,7 +1,9 @@
 import { defineConfig } from "vitest/config";
+import { lastMigration } from "./db/migrations.ts";
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  define: { ULTIMA_MIGRATION: JSON.stringify(lastMigration()) },
   test: {
     projects: [
       { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
@@ -13,6 +15,8 @@ export default defineConfig({
         extends: true,
         test: { name: "db", include: ["tests/{db,routes}/**/*.test.ts"], globalSetup: "tests/db/setup.ts", testTimeout: 30_000, hookTimeout: 30_000 },
       },
+      // After `db`, which leaves the roles on the server: some tests here change them, and everyone there uses them.
+      { extends: true, test: { name: "deploy", include: ["tests/deploy/**/*.test.ts"], sequence: { groupOrder: 1 }, fileParallelism: false } },
       // Needs `pnpm site:build` first, which includes `pnpm build`.
       { extends: true, test: { name: "build", include: ["tests/build/**/*.test.ts"], testTimeout: 30_000 } },
     ],
