@@ -1,0 +1,319 @@
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import postgres from "postgres";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { unstable_readConfig as readConfig } from "wrangler";
+import { lastMigration } from "../../db/migrations";
+import { openRoles } from "../../db/seed/index.ts";
+import { deploy, type Outside } from "../../scripts/deploy";
+import { setThrowawayPasswords } from "../../scripts/role-passwords";
+import { createDatabase, dropDatabase } from "../db/scratch";
+
+/** What must never show up: the parts of the address of the owner. */
+const OWNER = "dono_de_prova";
+const PASSWORD = "senha-que-nao-pode-aparecer";
+const PREVIOUS = "11111111-1111-4111-8111-111111111111";
+const HOSTS = ["app.example.com", "nexa.example.com"];
+
+const root = postgres(process.env.DATABASE_URL_OWNER ?? "", { max: 1, onnotice: () => {} });
+const names = { ready: `nx_deploy_${process.pid}`, empty: `nx_deploy_vazio_${process.pid}` };
+const urls = { ready: "", empty: "" };
+let ready: postgres.Sql;
+let empty: postgres.Sql;
+
+/** Like the owner Neon gives: no superuser, but with BYPASSRLS, and allowed to manage the roles of the app. */
+beforeAll(async () => {
+  await root.unsafe(`create role ${OWNER} login createrole bypassrls password '${PASSWORD}'`);
+  await root.unsafe(`grant nx_app, nx_auth, nx_nexa to ${OWNER} with admin option, inherit false, set false`);
+  for (const which of ["ready", "empty"] as const) {
+    const url = new URL(await createDatabase(names[which]));
+    await root.unsafe(`alter database ${names[which]} owner to ${OWNER}`);
+    url.username = OWNER;
+    url.password = PASSWORD;
+    urls[which] = url.href;
+  }
+  ready = postgres(urls.ready, { max: 1, onnotice: () => {} });
+  empty = postgres(urls.empty, { max: 1, onnotice: () => {} });
+  await attempt({ owner: urls.ready });
+}, 60_000);
+
+afterAll(async () => {
+  await Promise.all([ready?.end(), empty?.end()]);
+  for (const name of Object.values(names)) await dropDatabase(name);
+  await root.unsafe(`drop owned by ${OWNER}`);
+  await root.unsafe(`drop role ${OWNER}`);
+  await root.end();
+}, 60_000);
+
+const temporary: string[] = [];
+afterEach(() => {
+  for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true });
+});
+
+/** The real migrations and one more. */
+function withMigration(sql: string): string {
+  const dir = mkdtempSync(`${tmpdir()}/migrations-`);
+  temporary.push(dir);
+  cpSync("db/migrations", dir, { recursive: true });
+  writeFileSync(`${dir}/20990101000000_prova.sql`, `-- migrate:up\n${sql}\n-- migrate:down\n`);
+  return dir;
+}
+
+const config = {
+  targetEnvironment: "homologacao",
+  name: "app-de-prova",
+  routes: HOSTS.map((pattern) => ({ pattern, custom_domain: true })),
+  hyperdrive: ["DB_APP", "DB_AUTH"].map((binding) => ({ binding, id: "0".repeat(32) })),
+  secrets: { required: ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
+};
+
+type World = {
+  secrets?: string[];
+  /** Answers of `wrangler deploy` and `wrangler rollback`. */
+  deploys?: boolean;
+  goesBack?: boolean;
+  /** Status of each answer of /api/saude, by host. The last one repeats. */
+  health?: Record<string, number[]>;
+};
+
+/** Doubles of Cloudflare: a list of what was asked of wrangler, and the seconds the deploy waited. */
+function cloudflare({ secrets = config.secrets.required, deploys = true, goesBack = true, health = {} }: World) {
+  const calls: string[] = [];
+  let waited = 0;
+  const seen = new Map<string, number>();
+  const outside: Outside = {
+    wrangler: (...args) => {
+      calls.push(args.join(" "));
+      if (args[0] === "secret") return { ok: true, stdout: JSON.stringify(secrets.map((name) => ({ name }))), stderr: "" };
+      if (args[0] === "deployments") {
+        return { ok: true, stdout: JSON.stringify({ versions: [{ version_id: PREVIOUS, percentage: 100 }] }), stderr: "" };
+      }
+      const ok = args[0] === "rollback" ? goesBack : deploys;
+      return { ok, stdout: `wrangler ${args[0]} by pessoa@example.com`, stderr: "" };
+    },
+    get: async (url) => {
+      const { host, pathname } = new URL(url);
+      if (pathname === "/api/vivo") return Response.json({ vivo: true });
+      const times = seen.get(host) ?? 0;
+      seen.set(host, times + 1);
+      const statuses = health[host] ?? [200];
+      const status = statuses[Math.min(times, statuses.length - 1)] ?? 200;
+      if (status === 0) throw new TypeError("fetch failed");
+      return Response.json(status === 200 ? { banco: true } : { erro: {} }, { status });
+    },
+    wait: async (seconds) => void (waited += seconds),
+  };
+  return { outside, calls, waited: () => waited };
+}
+
+type Attempt = { owner?: string; publish?: boolean; migrations?: string; config?: Parameters<typeof deploy>[0]["config"] };
+
+/** Runs a deploy and returns what happened. Whatever it was, no part of the address of the database may show. */
+async function attempt({ owner = urls.ready, publish = true, ...target }: Attempt = {}, world: World = {}) {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const { outside, calls, waited } = cloudflare(world);
+  let error = "";
+  await deploy({ config, owner, publish, ...target }, outside).catch((thrown: Error) => (error = thrown.message));
+  const output = log.mock.calls.join("\n");
+  log.mockRestore();
+  for (const hidden of [OWNER, PASSWORD, "127.0.0.1", "postgres://", "pessoa@example.com"]) expect(output + error).not.toContain(hidden);
+  return { error, output, calls, waited: waited() };
+}
+
+const CHECKS = [`secret list --format json --name ${config.name}`, `deployments status --json --name ${config.name}`];
+const applied = async (sql: postgres.Sql) => (await sql<{ version: string }[]>`select version from schema_migrations order by 1`).map(({ version }) => version);
+
+describe("a deploy that goes well", () => {
+  it("migrates, checks the database, publishes and waits for a steady 200 of every address", async () => {
+    const { error, output, calls, waited } = await attempt({}, { health: { [HOSTS[1] ?? ""]: [0, 503, 200, 503, 200] } });
+    expect(error).toBe("");
+    expect(calls).toEqual([...CHECKS, "deploy"]);
+    // Four bad or lonely answers, and then four good ones in a row.
+    expect(waited).toBe(8 * 5);
+    expect(output).toContain("No ar e com saúde: app.example.com, nexa.example.com");
+    expect((await applied(ready)).at(-1)).toBe(lastMigration());
+  });
+});
+
+describe("the code stays as it was", () => {
+  it("when a migration breaks, and nothing of it stays in the database", async () => {
+    const before = await applied(ready);
+    const migrations = withMigration("create table sobra (id int);\nselect 'valor-de-alguem'::uuid;");
+    const { error, output, calls } = await attempt({ migrations });
+    expect(error).toContain("a migration falhou");
+    expect(calls).toEqual(CHECKS);
+    // Says where it broke, and not with which value.
+    expect(output).toContain('invalid input syntax for type uuid: "…"');
+    expect(output).not.toContain("valor-de-alguem");
+    expect(await applied(ready)).toEqual(before);
+    expect((await ready`select to_regclass('sobra') as sobra`)[0]?.sobra).toBeNull();
+  });
+
+  it("when a migration erases something without approval, before reaching the database", async () => {
+    const { error, calls } = await attempt({ migrations: withMigration("drop table convites;") });
+    expect(error).toContain('sem a linha "-- destrutiva: aprovada": 20990101000000_prova.sql');
+    expect(calls).toEqual([]);
+    expect(await applied(ready)).not.toContain("20990101000000");
+  });
+
+  it("when the Worker has no secrets yet, before reaching the database", async () => {
+    const { error, calls } = await attempt({ owner: urls.empty }, { secrets: ["BETTER_AUTH_SECRET"] });
+    expect(error).toContain("falta gravar no Worker app-de-prova: CHAVE_HASH_V1");
+    expect(calls).toEqual(CHECKS.slice(0, 1));
+    expect((await empty`select to_regclass('schema_migrations') as tabela`)[0]?.tabela).toBeNull();
+  });
+
+  it.each(["homologacao", "producao"])("while %s has no Hyperdrive in wrangler.jsonc", async (env) => {
+    const { error, calls } = await attempt({ config: readConfig({ config: "wrangler.jsonc", env }) });
+    expect(error).toBe("falta em wrangler.jsonc o id do Hyperdrive de DB_APP e DB_AUTH.");
+    expect(calls).toEqual([]);
+  });
+
+  it("when the database does not answer or refuses the password", async () => {
+    const wrong = new URL(urls.ready);
+    wrong.password = "outra-senha-que-nao-pode-aparecer";
+    const nowhere = new URL(urls.ready);
+    nowhere.port = "1";
+    for (const { href } of [wrong, nowhere]) {
+      const { error, output, calls } = await attempt({ owner: href });
+      expect(error).toContain("a migration falhou");
+      expect(output).not.toContain("outra-senha");
+      expect(calls).toEqual(CHECKS);
+    }
+  });
+});
+
+describe("a database too open stops the deploy", () => {
+  /** Each one is something done by hand after the migrations, and how to undo it. */
+  const defects: [name: string, spoil: string, repair: string, violation: string][] = [
+    [
+      "TEMP",
+      `grant temporary on database ${names.ready} to nx_app`,
+      `revoke temporary on database ${names.ready} from nx_app`,
+      "nx_app: pode criar no banco, nem que seja temporário",
+    ],
+    [
+      "CREATE",
+      "grant create on schema public to nx_auth",
+      "revoke create on schema public from nx_auth",
+      "nx_auth: pode criar no banco, nem que seja temporário",
+    ],
+    ["BYPASSRLS", "alter role nx_auth bypassrls", "alter role nx_auth nobypassrls", "nx_auth: papel do app ignora a RLS"],
+    ["superuser", "alter role nx_app superuser", "alter role nx_app nosuperuser", "nx_app: papel do app ignora a RLS"],
+    ["another role", "grant pg_read_all_data to nx_app", "revoke pg_read_all_data from nx_app", "nx_app: faz parte de outro papel"],
+    [
+      "a table of the app role",
+      "alter table tentativas_login owner to nx_auth",
+      `alter table tentativas_login owner to ${OWNER}`,
+      "tentativas_login: pertence a nx_auth",
+    ],
+    [
+      "the path of a function",
+      "alter function arena_por_slug(text) set search_path = ''",
+      "alter function arena_por_slug(text) set search_path = pg_catalog, pg_temp",
+      "arena_por_slug(text): sem search_path = pg_catalog, pg_temp",
+    ],
+    [
+      "one more role in execute",
+      "grant execute on function listar_arenas() to nx_app",
+      "revoke execute on function listar_arenas() from nx_app",
+      "listar_arenas(): nx_app pode executar",
+    ],
+    [
+      "RLS that is not forced",
+      "alter table pessoas no force row level security",
+      "alter table pessoas force row level security",
+      "pessoas: tem arena_id sem RLS forçada",
+    ],
+    ["an owner without BYPASSRLS", `alter role ${OWNER} nobypassrls`, `alter role ${OWNER} bypassrls`, "dono do banco: sem BYPASSRLS"],
+  ];
+
+  it.each(defects)("%s", async (_name, spoil, repair, violation) => {
+    // As a superuser, inside this database: some of these the owner cannot even do.
+    const url = new URL(process.env.DATABASE_URL_OWNER ?? "");
+    url.pathname = `/${names.ready}`;
+    const superuser = postgres(url.href, { max: 1, onnotice: () => {} });
+    try {
+      await superuser.unsafe(spoil);
+      const { error, calls } = await attempt();
+      expect(error).toContain("o banco está aberto demais, e o Worker não foi tocado");
+      expect(error).toContain(violation);
+      expect(calls).toEqual(CHECKS);
+    } finally {
+      await superuser.unsafe(repair);
+      await superuser.end();
+    }
+  });
+
+  it("and the deploy goes on once each one is undone", async () => expect((await attempt()).error).toBe(""));
+});
+
+const rollback = (problem: string) => `rollback ${PREVIOUS} --name ${config.name} --yes --message ${problem}`;
+
+describe("a bad version goes away", () => {
+  it("when one of the addresses never answers 200", async () => {
+    const { error, calls, waited } = await attempt({}, { health: { [HOSTS[1] ?? ""]: [200, 200, 503] } });
+    expect(calls).toEqual([...CHECKS, "deploy", rollback("/api/saude não respondeu 200")]);
+    expect(error).toBe(`/api/saude não respondeu 200. O Worker voltou para a versão que estava no ar, ${PREVIOUS}.`);
+    // With the app already on air, a broken version stays for a minute.
+    expect(waited).toBe(60);
+  });
+
+  it("when wrangler fails, which may be after the upload", async () => {
+    const { error, calls } = await attempt({}, { deploys: false });
+    expect(calls).toEqual([...CHECKS, "deploy", rollback("o wrangler não terminou")]);
+    expect(error).toContain("voltou para a versão que estava no ar");
+  });
+
+  it("and says loudly when it could not go back", async () => {
+    const { error } = await attempt({}, { health: { [HOSTS[0] ?? ""]: [500] }, goesBack: false });
+    expect(error).toContain("O ROLLBACK FALHOU");
+    expect(error).toContain(`pnpm exec wrangler rollback ${PREVIOUS} --name app-de-prova`);
+  });
+});
+
+const contents = (sql: postgres.Sql) =>
+  sql`select oid::regclass::text as name, relacl::text as access from pg_class where relnamespace = 'public'::regnamespace
+      union all select oid::regprocedure::text, proacl::text from pg_proc where pronamespace = 'public'::regnamespace order by 1`;
+
+describe("a rehearsal", () => {
+  // On this server the roles came before the migrations, so the empty database is still open to them.
+  it.each([
+    ["empty", "que a publicação repete depois das migrations que faltam:\n  nx_app: pode criar no banco"],
+    ["ready", "Conferência do banco: certa."],
+  ] as const)("writes and publishes nothing, with the database %s", async (which, check) => {
+    const sql = { ready, empty }[which];
+    const before = await contents(sql);
+    const { error, output, calls } = await attempt({
+      owner: urls[which],
+      publish: false,
+      migrations: withMigration("create table nova (id uuid primary key);"),
+    });
+    expect(error).toBe("");
+    expect(calls).toEqual([...CHECKS, "deploy --dry-run"]);
+    expect(output).toContain("[ ] 20990101000000_prova.sql");
+    expect(output).toContain(check);
+    expect(output).toContain("https://app.example.com/api/saude");
+    expect(await contents(sql)).toEqual(before);
+  });
+});
+
+/** With the password of development. */
+async function signIn(role: string): Promise<string> {
+  const url = new URL(urls.ready);
+  url.username = role;
+  url.password = role;
+  const client = postgres(url.href, { max: 1 });
+  return client`select 1`.then(() => "in", ({ code }) => code).finally(() => client.end());
+}
+
+it("cuts the passwords of the two roles", async () => {
+  expect(await Promise.all(["nx_app", "nx_auth"].map(signIn))).toEqual(["in", "in"]);
+  try {
+    await setThrowawayPasswords(urls.ready);
+    expect(await Promise.all(["nx_app", "nx_auth"].map(signIn))).toEqual(["28P01", "28P01"]);
+  } finally {
+    // Development uses the same roles.
+    await openRoles(root);
+  }
+});

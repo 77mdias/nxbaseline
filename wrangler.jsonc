@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Development only: staging and production get their own `env` sections, with real ids and domains.
+  // The top level is development. `CLOUDFLARE_ENV=<name> pnpm build` picks one of the environments at the end.
   "name": "nxbaseline-dev",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-10",
@@ -9,6 +9,8 @@
   "preview_urls": false,
   // Only what the app logs itself: invocation logs and traces keep the address, and invite links carry a token in it.
   "observability": { "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
+  // Next to the database: one request makes several queries.
+  "placement": { "region": "aws:sa-east-1" },
   "assets": {
     "binding": "ASSETS",
     "html_handling": "none",
@@ -38,5 +40,62 @@
   // `MAILPIT_URL` must not exist in any environment.
   "vars": { "APP_URL": "http://localhost:3000", "NEXA_URL": "http://nexa.localhost:3000", "MAILPIT_URL": "" },
   // 09:00 UTC = 06:00 in Brasília.
-  "triggers": { "crons": ["0 9 * * *"] }
+  "triggers": { "crons": ["0 9 * * *"] },
+  // An environment inherits no resource: each one lists its own. `scripts/deploy.ts` refuses to publish while an id is
+  // "PENDENTE". Each Hyperdrive has the cache off, or it could serve the rows of one arena to another.
+  "env": {
+    "homologacao": {
+      "name": "nxbaseline-hml",
+      "routes": [
+        { "pattern": "nxbaseline-hml.wdias.tech", "custom_domain": true },
+        { "pattern": "nxbaseline-nexa-hml.wdias.tech", "custom_domain": true }
+      ],
+      "hyperdrive": [
+        { "binding": "DB_APP", "id": "PENDENTE" },
+        { "binding": "DB_AUTH", "id": "PENDENTE" }
+      ],
+      "queues": {
+        "producers": [{ "binding": "TAREFAS", "queue": "nxbaseline-hml-tarefas" }],
+        "consumers": [
+          {
+            "queue": "nxbaseline-hml-tarefas",
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "dead_letter_queue": "nxbaseline-hml-tarefas-falhas"
+          }
+        ]
+      },
+      "send_email": [{ "name": "EMAIL" }],
+      "ratelimits": [{ "name": "ENTRY_LIMIT_IP", "namespace_id": "7721", "simple": { "limit": 30, "period": 60 } }],
+      "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
+      "vars": {}
+    },
+    "producao": {
+      // Not `nxbaseline`, which is the landing.
+      "name": "nxbaseline-app",
+      // `nxbaseline.wdias.tech` still belongs to the landing. Outside a terminal, wrangler takes a domain from another
+      // Worker without asking, and a rollback does not give it back. So the app goes live here first; then one PR moves
+      // that line here and deletes `wrangler.site.jsonc`. A test refuses the same domain in both files.
+      "routes": [{ "pattern": "nxbaseline-nexa.wdias.tech", "custom_domain": true }],
+      "hyperdrive": [
+        { "binding": "DB_APP", "id": "PENDENTE" },
+        { "binding": "DB_AUTH", "id": "PENDENTE" }
+      ],
+      "queues": {
+        "producers": [{ "binding": "TAREFAS", "queue": "nxbaseline-tarefas" }],
+        "consumers": [
+          {
+            "queue": "nxbaseline-tarefas",
+            "max_batch_timeout": 5,
+            "max_retries": 5,
+            "dead_letter_queue": "nxbaseline-tarefas-falhas"
+          }
+        ]
+      },
+      "send_email": [{ "name": "EMAIL" }],
+      "ratelimits": [{ "name": "ENTRY_LIMIT_IP", "namespace_id": "7722", "simple": { "limit": 30, "period": 60 } }],
+      "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
+      "vars": {}
+    }
+  }
 }

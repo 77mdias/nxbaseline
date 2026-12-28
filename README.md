@@ -28,9 +28,11 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota, num banco criado só para eles; o `compose` precisa estar no ar |
 | `pnpm site:build && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
 | `pnpm site:preview` | Abre a landing já montada, como ela vai ao ar, em `http://localhost:8787`. O e-mail não sai: vira arquivo local |
+| `CLOUDFLARE_ENV=homologacao pnpm build && pnpm app:deploy homologacao` | Ensaia a publicação do app, sem gravar nem publicar |
 | `pnpm db:new <nome>` | Cria uma migration |
 | `./wt-run.sh --no-secrets -- pnpm db:migrate` · `pnpm db:rollback` | Aplica as migrations · desfaz a última |
 | `./wt-run.sh --no-secrets -- pnpm db:seed` | Dados de exemplo e senha local dos papéis do banco. O `compose` já roda ao subir; recusa banco de outra máquina |
+| `pnpm db:role-passwords` · `pnpm db:nexa-account` | Para quem administra um banco de verdade: primeira senha dos papéis · conta da Nexa |
 
 ## Onde fica cada coisa
 
@@ -39,6 +41,8 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/worker.ts` | Entrada: manda `/api/*` para o Hono e o resto para as telas; recebe a fila e a rotina |
 | `src/site.ts`, `wrangler.site.jsonc` | Entrada provisória da landing: páginas em arquivo e só a rota do pedido de demonstração |
 | `scripts/site-*.ts` | Montar e publicar a landing |
+| `scripts/deploy.ts`, `.github/workflows/deploy.yml` | Publicar o app: migrations, conferência do banco, código, saúde e volta |
+| `db/catalog.ts` | Conferência do banco: o que nenhum papel do app pode ter. O CI e a publicação usam a mesma |
 | `src/server/email` | `sendEmail`: texto para o destinatário fixo da landing. `sendEmailTo`: texto do app para uma pessoa; no `compose`, a mensagem cai no Mailpit |
 | `src/server/api/<modulo>.ts` | Rotas. Todos os módulos já estão registrados: preencha o seu arquivo |
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
@@ -65,15 +69,34 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 | `nx_auth` | Tabelas de conta e login. Nenhuma tabela de arena: convite, vínculos e telefone, só por função |
 | `nx_nexa` | Só as funções do painel da Nexa. O `nx_auth` o assume com `set local role nx_nexa` |
 
-- As funções que atravessam arenas são uma lista fechada, com quem executa cada uma, em `tests/db/catalog.ts`.
+- As funções que atravessam arenas são uma lista fechada, com quem executa cada uma, em `db/catalog.ts`.
 - Toda função fixa `search_path = pg_catalog, pg_temp`, e nenhum papel do app cria objeto no banco, nem temporário. Com caminho vazio, um tipo temporário chamado `text` faria código de quem chama rodar como dono.
 - O `nx_app` só cria vínculo para quem já tem um ativo naquela arena, com a mesma conta. Gente nova entra por `aceitar_convite`.
 - Para tirar todos os acessos de alguém, trave os vínculos (`select … for update`) e altere em outro comando. Um `update` sozinho espera a promoção que outro gestor fez ao mesmo tempo, mas não enxerga o papel novo.
 - O banco preenche `convites.expira_em` com 7 dias e recusa mais que isso. Não calcule o prazo no Worker: o relógio dele não é o do banco.
-- Conta da Nexa só é marcada pelo dono do banco, por SQL: `update "user" set admin_nexa = true where email = '…'`. O e-mail precisa estar confirmado.
+- Conta da Nexa só é marcada pelo dono do banco, com `pnpm db:nexa-account`. Ele pergunta o e-mail sem mostrar o que você digita. A pessoa cria a senha em Recuperar senha.
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
-- A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define.
+- A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define, com `pnpm db:role-passwords`.
+- `/api/saude` responde 200 só se as duas conexões usam o papel certo e o banco tem a última migration que o código espera. Banco à frente do código é aceito, porque é como ele fica depois de uma volta. `/api/vivo` não toca no banco.
+
+## Publicar o app
+
+Ainda não há homologação nem produção: faltam os recursos na Cloudflare e no Neon, e o `wrangler.jsonc` marca com `PENDENTE` o que não existe. A publicação recusa enquanto houver um.
+
+Em *Actions* → *deploy* → *Run workflow*, na `main`, escolha o ambiente. **Ensaio** vem marcado: faz tudo que não grava nem publica e diz o que faria. Só um roda por vez, e só com o `ci` daquele commit verde.
+
+A ordem é banco antes do código, e para no primeiro erro:
+
+1. Recusa Hyperdrive pendente, migration destrutiva sem aprovação e segredo que falta no Worker.
+2. Aplica as migrations. Se uma falha, o Worker não é tocado.
+3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, dono sem `BYPASSRLS`.
+4. Publica e espera `/api/saude` responder 200 quatro vezes seguidas em cada endereço.
+5. Sem isso, volta para a versão que estava no ar e termina com erro. O banco não volta.
+
+Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DATABASE_URL_OWNER` (com `sslmode=verify-full`), `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`. Os segredos do app ficam no Worker: `pnpm exec wrangler secret put <nome> --name <worker>` pergunta o valor sem mostrar.
+
+**O endereço da landing.** `nxbaseline.wdias.tech` ainda é do Worker `nxbaseline`. Em produção, o app se chama `nxbaseline-app` e estreia em `nxbaseline-nexa.wdias.tech`. A troca é um PR à parte, que põe o endereço em `producao` e apaga `wrangler.site.jsonc` e `src/site.ts`. Antes dela, o app precisa receber sozinho o pedido de demonstração, que hoje depende do destinatário e dos limites da landing. Uma trava do CI impede o mesmo endereço nos dois arquivos: fora de um terminal, o wrangler tira o domínio do outro Worker sem perguntar, e a volta não o devolve.
 
 ## Entrada e sessão
 
@@ -148,7 +171,8 @@ O CI recusa:
 - tela que importe `src/server` ou recursos da Cloudflare;
 - arquivo público fora da lista `run_worker_first` do `wrangler.jsonc`, porque sairia sem os cabeçalhos de segurança;
 - migration que apague, renomeie ou troque tipo sem a linha `-- destrutiva: aprovada`;
-- tabela de arena sem RLS forçada, tabela global ou função do banco fora da lista e permissão a mais para um papel do app (`tests/db/catalog.ts`).
+- tabela de arena sem RLS forçada, tabela global ou função do banco fora da lista e permissão a mais para um papel do app (`db/catalog.ts`);
+- dois Workers com o mesmo nome, endereço, fila ou contagem de limite.
 
 ## Segurança
 

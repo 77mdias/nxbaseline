@@ -14,8 +14,9 @@
     "lint": "oxlint --deny-warnings",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit --project ui",
-    "test:db": "vitest run --project db",
+    "test:db": "vitest run --project db --project deploy",
     "test:build": "vitest run --project build",
+    "app:deploy": "node scripts/deploy.ts",
     "site:build": "vite build && node scripts/site-build.ts",
     "site:preview": "wrangler dev --config wrangler.site.jsonc --ip 127.0.0.1 --host localhost",
     "site:deploy": "NODE_OPTIONS=--dns-result-order=ipv4first node scripts/site-deploy.ts",
@@ -23,6 +24,8 @@
     "db:migrate": "dbmate --env DATABASE_URL_OWNER --migrations-dir db/migrations --no-dump-schema up",
     "db:rollback": "dbmate --env DATABASE_URL_OWNER --migrations-dir db/migrations --no-dump-schema rollback",
     "db:seed": "node db/seed/index.ts",
+    "db:role-passwords": "node scripts/role-passwords.ts",
+    "db:nexa-account": "node scripts/nexa-account.ts",
     "db:new": "dbmate --migrations-dir db/migrations new"
   },
   "dependencies": {
