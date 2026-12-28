@@ -1,0 +1,37 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import type { MenuItem } from "../menu";
+import { Icon } from "../ui/icon";
+
+/**
+ * The screens of a panel: under the arena in the side bar or in the top bar, and at the bottom of a phone, where one
+ * screen alone needs no bar. Common links: each screen opens from the server, which checks the access again.
+ */
+export function Tabs({ base, items, side }: { base: string; items: MenuItem[]; side: boolean }) {
+  const path = usePathname();
+  return (
+    <nav
+      aria-label="Telas"
+      className={`${items.length > 1 ? "max-lg:fixed" : "max-lg:hidden"} inset-x-0 bottom-0 z-5 border-border max-lg:border-t-2 max-lg:bg-surface max-lg:pb-[env(safe-area-inset-bottom)] max-lg:text-text max-lg:on-light`}
+    >
+      <ul className={`flex ${side ? "lg:flex-col lg:gap-1" : "lg:gap-2"}`}>
+        {items.map(({ label, segment, icon }) => {
+          const href = segment ? `${base}/${segment}` : base;
+          return (
+            <li className="max-lg:flex-1" key={segment}>
+              <a
+                aria-current={path === href ? "page" : undefined}
+                className={`flex min-h-15 flex-col items-center justify-center gap-1 text-label aria-[current]:text-brand lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-btn lg:px-3 lg:text-base lg:font-bold ${side ? "lg:hover:bg-night-2 lg:aria-[current]:bg-accent lg:aria-[current]:text-night" : "lg:hover:text-brand lg:aria-[current]:bg-text lg:aria-[current]:text-bg"}`}
+                href={href}
+              >
+                {icon && <Icon className="size-6 lg:size-5" name={icon} />}
+                {label}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

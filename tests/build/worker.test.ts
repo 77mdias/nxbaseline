@@ -25,7 +25,6 @@ const nonceOf = (response: Response) =>
   /script-src 'self' 'nonce-([^']+)'/.exec(response.headers.get("Content-Security-Policy") ?? "")?.[1];
 
 describe("pages", () => {
-  // shortcut: no screen calls `readApi` yet; check here the first one that does.
   it("shows the landing and its policy", async () => {
     for (const [path, title] of [["/", "O mês inteiro"], ["/privacidade", "Política de Privacidade"]]) {
       const response = await fetch(origin + path);
@@ -35,7 +34,7 @@ describe("pages", () => {
   });
 
   it("puts the nonce of the response in every script and uses no inline style", async () => {
-    for (const path of ["/", "/nao-existe"]) {
+    for (const path of ["/", "/pagina/que/nao-existe", "/entrar?aviso=sessao", "/arena-exemplo/convite/um-token"]) {
       const response = await fetch(origin + path);
       const nonce = nonceOf(response);
       const html = await response.text();
@@ -57,9 +56,28 @@ describe("pages", () => {
 
   it("answers 404 for a screen that does not exist yet, and refuses writes", async () => {
     expect((await fetch(`${origin}/arena-exemplo/gestor/caixa`)).status).toBe(404);
-    expect((await fetch(`${origin}/entrar`)).status).toBe(404);
     expect((await fetch(origin, { method: "POST" })).status).toBe(405);
   });
+});
+
+const referrerPolicy = async (path: string) => (await fetch(origin + path, { redirect: "manual" })).headers.get("Referrer-Policy");
+
+it("keeps the address of an invite, which has its token, from every other request, and only that one", async () => {
+  for (const path of ["/arena-exemplo/convite/um-token", "/arena-exemplo/convite/um-token?a=1", "/arena-exemplo/convite/um/token"]) {
+    expect([path, await referrerPolicy(path)]).toEqual([path, "no-referrer"]);
+  }
+  for (const path of ["/", "/entrar?aviso=sessao", "/arena-exemplo", "/arena-exemplo/convite", "/api/vivo"]) {
+    expect([path, await referrerPolicy(path)]).toEqual([path, "same-origin"]);
+  }
+});
+
+it("opens the entrance, and gives nothing of a panel nor a page to keep to whoever is not signed in", async () => {
+  expect(await (await fetch(`${origin}/entrar?aviso=sessao`)).text()).toMatch(/<h1[^>]*>Entre na sua arena\./);
+  for (const path of ["/arena-exemplo/gestor", "/arena-exemplo/eu/aulas", "/arena-exemplo/conta"]) {
+    const response = await fetch(origin + path, { redirect: "manual" });
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    expect(await response.text()).not.toMatch(/Nada para hoje|aula marcada|<h1[^>]*>Minha conta/);
+  }
 });
 
 it("serves the hashed files with a long cache, but not the 404 of a missing one", async () => {

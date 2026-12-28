@@ -1,15 +1,15 @@
-import { type ComponentProps, useId } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 import { Icon } from "./icon";
 
 type FieldProps = { label: string; name: string; help?: string; error?: string };
-type ControlProps<Tag extends "input" | "select"> = FieldProps &
+export type ControlProps<Tag extends "input" | "select"> = FieldProps &
   Omit<ComponentProps<Tag>, keyof FieldProps | "id" | "className" | "aria-describedby" | "aria-invalid">;
 
-const LABEL = "mb-1.5 block text-base font-bold leading-[1.4]";
-const CONTROL =
+export const LABEL = "mb-1.5 block text-base font-bold leading-[1.4]";
+export const CONTROL =
   "h-12.5 w-full rounded-btn border-[1.5px] border-text bg-surface px-3.5 text-body text-text aria-invalid:border-3 aria-invalid:border-late aria-invalid:px-[12.5px]";
 
-function useMessages({ help, error }: Pick<FieldProps, "help" | "error">) {
+export function useMessages({ help, error }: Pick<FieldProps, "help" | "error">) {
   const id = useId();
   const errorId = `${id}-error`;
   const helpId = `${id}-help`;
@@ -100,5 +100,21 @@ export function RadioField({ label, name, help, error, options, defaultValue, re
       </div>
       {messages}
     </fieldset>
+  );
+}
+
+type CheckFieldProps = Omit<ControlProps<"input">, "label" | "type"> & { label: ReactNode };
+
+/** One box to tick. The whole line is the target. */
+export function CheckField({ label, help, error, ...input }: CheckFieldProps) {
+  const { aria, messages } = useMessages({ help, error });
+  return (
+    <div className="min-w-0">
+      <label className="flex min-h-11 items-start gap-3 py-2 text-base leading-[1.6]">
+        <input {...input} {...aria} className="size-6 flex-none accent-brand" type="checkbox" />
+        <span>{label}</span>
+      </label>
+      {messages}
+    </div>
   );
 }

@@ -5,6 +5,7 @@
  * `data-theme` goes on <html>: the border and focus variables resolve there, and an inner element keeps the light ones.
  */
 @import "../../design-system/tokens.css" layer(components);
+@import "./app-theme.css";
 
 /* `breakpoint` of tokens.json, by hand because a media query cannot read a variable. */
 @theme {
