@@ -3,6 +3,7 @@ import type { Entrance } from "@/lib/access";
 import type { Panel } from "@/lib/entry";
 import type { MenuItem } from "../menu";
 import { Icon } from "../ui/icon";
+import { Install } from "./install";
 import { OfflineNotice } from "./offline-notice";
 import { Tabs } from "./tabs";
 import { Welcome } from "./welcome";
@@ -67,6 +68,7 @@ export function Shell({ entrance: { arena, roles }, panel, menu, children }: She
       <link href={`/${arena.slug}/manifest.webmanifest`} rel="manifest" />
       <Welcome arena={arena.nome} />
       {children}
+      <Install arena={arena} />
     </PanelFrame>
   );
 }
