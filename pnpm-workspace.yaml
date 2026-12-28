@@ -10,3 +10,8 @@ allowBuilds:
   esbuild: false
   sharp: false
   workerd: false
+
+# Comes with vinext (@vercel/og > satori), which still asks for 0.7.3: a malformed ZIP hangs it (GHSA-px8p-9vwx-vf98).
+# Drop it when `pnpm why fflate` shows 0.7.5 or newer without this line.
+overrides:
+  fflate: 0.7.5
