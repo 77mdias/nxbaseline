@@ -1,13 +1,15 @@
 import { appViewport, PRIVATE } from "@/components/app-head";
-import { EntryFrame } from "@/components/entry/entry-frame";
+import { LegalPage } from "@/components/legal/legal-page";
+import { TERMS } from "@/components/legal/terms";
+
+/** Each one in a single piece: publishing to production looks for these marks in the build. */
+const VERSION = "termos-2026-12-v2-rascunho";
+const EFFECTIVE_DATE = "[data da publicação]";
 
 export const viewport = appViewport;
+/** `PRIVATE` goes away when the date comes. */
 export const metadata = { ...PRIVATE, title: "Termos de Uso · NxBaseline" };
 
 export default function TermsPage() {
-  return (
-    <EntryFrame title="Termos de Uso">
-      <p className="ds-text-lede">Isto é um rascunho. O texto final entra antes do primeiro aluno.</p>
-    </EntryFrame>
-  );
+  return <LegalPage date={EFFECTIVE_DATE} text={TERMS} version={VERSION} />;
 }

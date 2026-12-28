@@ -227,6 +227,66 @@ describe("turning the second factor on", () => {
     expect(open).toHaveBeenCalledExactlyOnceWith("/nexa/arenas");
   });
 
+  describe("when a confirmation got no answer, and the next one says that the session ended", () => {
+    const ENDED = "O segundo fator pode já estar ligado. Guarde os códigos e entre de novo.";
+
+    it.each([
+      ["no connection", goOffline],
+      ["no answer in time", () => request.mockRejectedValueOnce(new DOMException("", "TimeoutError"))],
+      ["an answer cut in half", () => request.mockResolvedValueOnce(new Response('{"passo":'))],
+    ])("%s: shows the codes to keep, and only then goes back to the start", async (_, fail) => {
+      render(<NexaSignIn />);
+      await scan();
+      fail();
+      await user.type(field("Código de 6 números"), "123456{Enter}");
+      await screen.findByRole("alert");
+      refuse(NO_SESSION);
+      await press("Confirmar");
+      expect(focused()).toBe(await title("Guarde os códigos de reserva."));
+      expect(screen.getByText(ENDED)).toBeTruthy();
+      expect(screen.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([...codigos_reserva]);
+      expect(screen.queryByRole("button", { name: "Entrar no painel" })).toBeNull();
+
+      expect(asksToLeave()).toBe(true);
+      await press("Entrar de novo");
+      expect(focused()).toBe(field("Guardei os códigos"));
+      await user.click(field("Guardei os códigos"));
+      expect(asksToLeave()).toBe(false);
+      await press("Entrar de novo");
+      expect(focused()).toBe(await title("Painel da Nexa."));
+      expect(screen.queryByText("O tempo acabou. Entre de novo.")).toBeNull();
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it("a confirmation the server refused is not that: the time is just over", async () => {
+      const { container } = render(<NexaSignIn />);
+      await scan();
+      await user.type(field("Código de 6 números"), "123456");
+      refuse(FACTOR.recusas.codigo_errado);
+      await press("Confirmar");
+      refuse({ erro: { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." } });
+      await press("Confirmar");
+      refuse(NO_SESSION);
+      await press("Confirmar");
+      await title("Painel da Nexa.");
+      expect(screen.getByText("O tempo acabou. Entre de novo.")).toBeTruthy();
+      expect(container.innerHTML).not.toContain(codigos_reserva[0]);
+    });
+
+    it("the answer that was only late still opens the panel", async () => {
+      render(<NexaSignIn />);
+      await scan();
+      goOffline();
+      await user.type(field("Código de 6 números"), "123456{Enter}");
+      expect(await alertText()).toBe("Não deu para confirmar. Confira a internet e toque em Confirmar de novo.");
+      answer(FACTOR.respostas.confirmado);
+      await press("Confirmar");
+      await title("Guarde os códigos de reserva.");
+      expect(screen.queryByText(ENDED)).toBeNull();
+      expect(button("Entrar no painel")).toBeTruthy();
+    });
+  });
+
   it("forgets everything when the page is left, even if the browser keeps the page", async () => {
     const { container } = render(<NexaSignIn />);
     await scan();

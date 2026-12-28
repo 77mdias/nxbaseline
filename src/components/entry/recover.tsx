@@ -4,6 +4,7 @@ import { useState } from "react";
 import { newPasswordRequest, PASSWORD_MIN, PASSWORD_RULE, type PasswordProfile, recoveryRequest, type SignInAnswer } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { orWait, sendAccess } from "@/lib/send-access";
+import { SUPPORT_CONTACT } from "@/lib/support";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/field";
 import { CodeField, ResendCode } from "./code";
@@ -11,7 +12,6 @@ import { EntryForm, type Fields } from "./entry-form";
 import { EntryFrame } from "./entry-frame";
 import { TextLink } from "./link";
 import { NewPasswordField } from "./new-password-field";
-import { SUPPORT_CONTACT } from "./support";
 
 /** The same with or without an account behind the address. */
 const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
@@ -67,8 +67,12 @@ export function Recover({ signIn, onDone, profile = "pessoa" }: RecoverProps) {
             <p>
               Entra só com telefone? Peça uma senha provisória na recepção da arena. Tem menos de 18? Peça ao seu responsável.
             </p>
-            <p>
-              {`Não abre mais este e-mail? Fale com a NxBaseline em ${SUPPORT_CONTACT}. Conferimos quem você é e trocamos só o e-mail; a senha é sempre você quem cria.`}
+            <p className="wrap-anywhere">
+              Não abre mais este e-mail? Fale com a NxBaseline em{" "}
+              <a className="font-bold text-brand underline" href={`mailto:${SUPPORT_CONTACT}`}>
+                {SUPPORT_CONTACT}
+              </a>
+              . Conferimos quem você é e trocamos só o e-mail; a senha é sempre você quem cria.
             </p>
           </div>
         )}

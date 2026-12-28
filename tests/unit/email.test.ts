@@ -2,7 +2,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import { experimental_readRawConfig as readRawConfig } from "wrangler";
+import { SUPPORT_CONTACT } from "@/lib/support";
 import { sendEmail, sendEmailTo } from "@/server/email";
+import { emailChanged } from "@/server/services/acesso/mensagens";
 
 vi.mock("cloudflare:email", () => ({
   EmailMessage: class {
@@ -60,6 +62,11 @@ it("fails without the binding, or when the message is refused, and repeats nothi
   await expect(refuse(refused)).rejects.toThrow(/^e-mail not sent: E_RECIPIENT_NOT_ALLOWED$/);
   await expect(refuse(new Error("pessoa@example.com"))).rejects.toThrow(/^e-mail not sent: unknown$/);
   await expect(refuse(null)).rejects.toThrow(/^e-mail not sent: unknown$/);
+});
+
+it("tells the old address of an account who to look for, whoever changed it", () => {
+  expect(SUPPORT_CONTACT).toBe("contato@nxbaseline.wdias.tech");
+  expect(emailChanged().text).toContain(`\n\nNão foi você? Fale com a gente em ${SUPPORT_CONTACT}.\n\n`);
 });
 
 describe("sendEmailTo", () => {

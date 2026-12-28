@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { secondFactor } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { orWait, type Refusal, sendAccess } from "@/lib/send-access";
@@ -25,6 +25,7 @@ const check = (acao: Action) => (fields: Fields) => checkBody(secondFactor, { ..
 const send = (acao: Action, fields: Fields) => sendAccess("POST /2fa", checkBody(secondFactor, { ...fields, acao }).pedido);
 
 const late = (refusal?: Refusal) => refusal?.codigo === "sem_sessao";
+const unanswered = (refusal?: Refusal) => refusal?.codigo === "sem_conexao" || refusal?.codigo === "sem_resposta";
 
 const StartOver = () => (
   <div>
@@ -32,15 +33,21 @@ const StartOver = () => (
   </div>
 );
 
-type Stage = { at: "password" } | { at: "scan"; uri: string; codes: string[] } | { at: "codes"; codes: string[] };
+type Stage =
+  | { at: "password" }
+  | { at: "scan"; uri: string; codes: string[] }
+  /** `ended`: the session did, and nobody knows whether the second factor is on. */
+  | { at: "codes"; codes: string[]; ended: boolean };
 
 /**
  * The first time. The key and the codes only live in this component: another stage, another page or a reload ends them,
  * and before the confirmation the person starts over, with another key.
  */
-export function TurnOnSecondFactor({ onLate, onDone }: StepProps) {
+export function TurnOnSecondFactor({ onLate, onDone, onSignIn }: StepProps & { onSignIn: () => void }) {
   const [stage, setStage] = useState<Stage>({ at: "password" });
   const [kept, setKept] = useState(false);
+  /** A confirmation that got no answer may have turned it on. */
+  const maybeOn = useRef(false);
   const atRisk = stage.at === "codes" && !kept;
 
   useEffect(() => {
@@ -93,8 +100,9 @@ export function TurnOnSecondFactor({ onLate, onDone }: StepProps) {
           offline="Não deu para confirmar. Confira a internet e toque em Confirmar de novo."
           send={async (fields) => {
             const { answer, refusal } = await send("confirmar", fields);
-            if (late(refusal)) return void onLate();
-            if (answer) setStage({ at: "codes", codes });
+            if (late(refusal) && !maybeOn.current) return void onLate();
+            if (unanswered(refusal)) maybeOn.current = true;
+            if (answer || late(refusal)) return void setStage({ at: "codes", codes, ended: !answer });
             return orWait(refusal);
           }}
           sending="Confirmando"
@@ -107,25 +115,31 @@ export function TurnOnSecondFactor({ onLate, onDone }: StepProps) {
     );
   }
 
+  const { codes, ended } = stage;
   return (
     <EntryFrame title="Guarde os códigos de reserva.">
-      <p className="ds-text-lede">Cada um entra uma vez, se você perder o celular. Mostramos só agora.</p>
+      <p className="ds-text-lede">
+        {ended
+          ? "O segundo fator pode já estar ligado. Guarde os códigos e entre de novo."
+          : "Cada um entra uma vez, se você perder o celular. Mostramos só agora."}
+      </p>
       <ul className="grid grid-cols-2 gap-x-6 gap-y-2 border-y-2 border-border py-4 font-mono text-body">
-        {stage.codes.map((code) => (
+        {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
       </ul>
-      <CopyButton text={stage.codes.join("\n")}>Copiar todos</CopyButton>
+      <CopyButton text={codes.join("\n")}>Copiar todos</CopyButton>
       <EntryForm
         check={({ guardei }) => (guardei ? undefined : { guardei: "Guarde os códigos antes de entrar. Eles não aparecem de novo." })}
         key="codes"
         offline=""
         send={async () => {
+          if (ended) return void onSignIn();
           onDone();
           return "leaving";
         }}
         sending="Entrando"
-        submit="Entrar no painel"
+        submit={ended ? "Entrar de novo" : "Entrar no painel"}
         waiting="Para entrar, espere a internet voltar."
       >
         {(errors) => (

@@ -25,8 +25,9 @@ const nonceOf = (response: Response) =>
   /script-src 'self' 'nonce-([^']+)'/.exec(response.headers.get("Content-Security-Policy") ?? "")?.[1];
 
 describe("pages", () => {
-  it("shows the landing and its policy", async () => {
-    for (const [path, title] of [["/", "O mês inteiro"], ["/privacidade", "Política de Privacidade"]]) {
+  it("shows the landing and its policy, and the terms and the policy of the app", async () => {
+    const pages = [["/", "O mês inteiro"], ["/privacidade", "Política de Privacidade<"], ["/termos", "Termos de Uso<"], ["/privacidade/sistema", "Política de Privacidade do NxBaseline<"]];
+    for (const [path, title] of pages) {
       const response = await fetch(origin + path);
       expect(response.status).toBe(200);
       expect(await response.text()).toMatch(new RegExp(`<h1[^>]*>${title}`));
@@ -34,7 +35,7 @@ describe("pages", () => {
   });
 
   it("puts the nonce of the response in every script and uses no inline style", async () => {
-    for (const path of ["/", "/pagina/que/nao-existe", "/entrar?aviso=sessao", "/arena-exemplo/convite/um-token"]) {
+    for (const path of ["/", "/termos", "/pagina/que/nao-existe", "/entrar?aviso=sessao", "/arena-exemplo/convite/um-token"]) {
       const response = await fetch(origin + path);
       const nonce = nonceOf(response);
       const html = await response.text();

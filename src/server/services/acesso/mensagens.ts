@@ -1,4 +1,5 @@
 import { CODE_MINUTES, INVITE_DAYS, PASSWORD_MIN } from "@/contracts/acesso";
+import { SUPPORT_CONTACT } from "@/lib/support";
 
 /* Subjects never have a code or a name: mail services keep them in their records. */
 
@@ -43,7 +44,7 @@ export const emailChanged = (): Message => ({
   text: letter(
     "O e-mail da sua conta na NxBaseline acabou de ser trocado. A partir de agora, este endereço não serve mais para entrar nem para recuperar a senha. Por segurança, os outros aparelhos saíram da conta.",
     "Foi você? Então está tudo certo.",
-    "Não foi você? Procure logo a recepção da sua arena e conte o que aconteceu.",
+    `Não foi você? Fale com a gente em ${SUPPORT_CONTACT}.`,
   ),
 });
 

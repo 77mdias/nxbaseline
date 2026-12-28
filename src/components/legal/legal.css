@@ -1,0 +1,43 @@
+/*
+ * What the legal texts of the app add to the design of /privacidade (`sales.css`): tables, links and the dark theme.
+ * Same layer, so the selectors here are longer: this file wins whatever the order of the two.
+ */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .sales.legal .policy {
+    nav a { padding-block: 5px; }
+    /* At most 60 characters a line, also in a cell. Only a table goes past the column of text. */
+    > div > section { max-width: 84ch; }
+    :is(p, ul) { max-width: 39ch; }
+    .title h2 { margin-top: 28px; }
+    :is(p, li, td) a { font-weight: 700; text-decoration: underline; }
+
+    table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; }
+    p + table { margin-top: 14px; }
+    table + p { margin-top: 24px; }
+    tbody tr { border-top: 1px solid var(--color-border); }
+    th { font-weight: inherit; }
+    :is(thead, table:not(:has(thead))) th { font-weight: 700; }
+    :is(th, td) { padding: 12px 24px 12px 0; vertical-align: top; }
+  }
+
+  @media (min-width: 1024px) {
+    /* Over the column in the color of the ball, which is the same in both themes. */
+    .sales.legal .policy > nav { --border-focus: var(--focus-on-accent); color: var(--color-night); }
+    /* Two columns: the second one is where the text is. */
+    .sales.legal .policy table:not(:has(:nth-child(3):is(th, td))) { max-width: 62ch; th { width: 38%; } }
+  }
+
+  @media (max-width: 1023px) {
+    .sales.legal .policy {
+      :is(table, tbody, tr, th, td) { display: block; }
+      thead { display: none; }
+      table { max-width: 39ch; }
+      tr { padding-block: 16px; }
+      :is(th, td) { padding: 0; }
+      td { margin-top: 10px; }
+      [data-column]::before { content: attr(data-column); display: block; font-size: 15px; font-weight: 700; color: var(--color-text-soft); }
+    }
+  }
+}
