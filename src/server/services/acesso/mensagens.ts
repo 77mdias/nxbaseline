@@ -1,4 +1,4 @@
-import { CODE_MINUTES } from "@/contracts/acesso";
+import { CODE_MINUTES, INVITE_DAYS, PASSWORD_MIN } from "@/contracts/acesso";
 
 /* Subjects never have a code or a name: mail services keep them in their records. */
 
@@ -44,5 +44,56 @@ export const emailChanged = (): Message => ({
     "O e-mail da sua conta na NxBaseline acabou de ser trocado. A partir de agora, este endereço não serve mais para entrar nem para recuperar a senha. Por segurança, os outros aparelhos saíram da conta.",
     "Foi você? Então está tudo certo.",
     "Não foi você? Procure logo a recepção da sua arena e conte o que aconteceu.",
+  ),
+});
+
+export const inviteCode = (arena: string, code: string): Message => ({
+  subject: "Código para aceitar o convite",
+  text: letter(
+    `Que bom ter você aqui! Para abrir o seu acesso à ${arena}, digite este código na tela do convite:`,
+    ...theCode(code),
+    NEVER_TELL,
+    "Não conhece esta arena? Pode ignorar esta mensagem: sem o código, nada é criado nem ligado a você.",
+  ),
+});
+
+export const inviteToKnownEmail = (arena: string, link: string): Message => ({
+  subject: "Você já tem uma conta na NxBaseline",
+  text: letter(
+    `Alguém abriu um convite da ${arena} com este e-mail, que já tem uma conta na NxBaseline. Você não precisa criar outra.`,
+    `Entre com este e-mail e a sua senha, e depois abra o convite de novo para aceitar:\n${link}`,
+    "Esqueceu a senha? Dá para criar uma nova na tela de entrada.",
+    "Não conhece esta arena? Pode ignorar esta mensagem: nada mudou na sua conta.",
+  ),
+});
+
+export const managerInvite = (arena: string, link: string): Message => ({
+  subject: "Convite para ser gestor de uma arena",
+  text: letter(
+    `Você foi convidado para ser gestor da ${arena} na NxBaseline. Gestor cuida de tudo da arena: pessoas, turmas, cobranças e caixa.`,
+    `Para aceitar, abra este link em até ${INVITE_DAYS} dias:\n${link}`,
+    "Ele é só seu e funciona uma vez. Não encaminhe esta mensagem.",
+    "Não esperava este convite? Pode ignorar: ele vence sozinho.",
+  ),
+});
+
+type NewManager = { arena: string; nome: string; email: string; por: string | null };
+const thanksTo = (por: string | null) => (por ? ` Quem fez o convite ou a promoção foi ${por}.` : "");
+
+export const youAreManager = ({ arena, por }: NewManager): Message => ({
+  subject: "Agora você é gestor da arena",
+  text: letter(
+    `A partir de agora você é gestor da ${arena} na NxBaseline.${thanksTo(por)}`,
+    `Você passa a ver e mudar tudo da arena, inclusive os dados das pessoas. Cuide bem da sua senha: gestor usa uma de pelo menos ${PASSWORD_MIN.gestor} caracteres.`,
+    "Não esperava esta mensagem? Fale com a arena.",
+  ),
+});
+
+export const newManagerNotice = ({ arena, nome, email, por }: NewManager): Message => ({
+  subject: "A sua arena tem um novo gestor",
+  text: letter(
+    `${nome} (${email}) agora é gestor da ${arena} na NxBaseline.${thanksTo(por)}`,
+    "Avisamos todos os gestores quando isso acontece, porque um gestor vê e muda tudo da arena.",
+    "Não estava combinado? Entre na arena, abra a lista de gestores e tire o acesso.",
   ),
 });
