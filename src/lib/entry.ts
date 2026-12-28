@@ -30,8 +30,17 @@ export const panelOf = (role: ArenaRole): Panel => (role === "gestor" || role ==
 
 export const panelPath = ({ arena, papel }: Link) => `/${arena.slug}/${FIRST_SCREEN[papel]}`;
 
-/** The cookie with the last choice, as `arena-exemplo.aluno`. */
+/** The cookie with the last choice, as `arena-exemplo.aluno`, and only sent to the page of the choice. */
 export const LAST_ACCESS = "ultimo_acesso";
+
+const writeLastAccess = (choice: string, seconds: number) => {
+  document.cookie = `${LAST_ACCESS}=${choice}; Path=/entrar/acessos; Max-Age=${seconds}; SameSite=Lax; Secure`;
+};
+
+export const rememberAccess = ({ arena, papel }: Link) => writeLastAccess(`${arena.slug}.${papel}`, 31_536_000);
+
+/** On signing out: whoever uses this device next must not read the arena and the role of the person before. */
+export const forgetAccess = () => writeLastAccess("", 0);
 
 /** The last choice first, and the others in the order of the API. */
 export const lastFirst = (links: Link[], last = "") =>

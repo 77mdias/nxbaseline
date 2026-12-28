@@ -518,8 +518,10 @@ describe("an invite", () => {
     it("signs out and comes back, to use another account", async () => {
       answer({ ok: true });
       show(views.com_telefone, "maria@exemplo.example");
+      const cookie = vi.spyOn(document, "cookie", "set");
       await press("Usar outra conta");
       expect(sent().address).toBe("/api/v1/sair");
+      expect(cookie.mock.lastCall?.[0]).toMatch(/^ultimo_acesso=; Path=\/entrar\/acessos; Max-Age=0;/);
       expect(open).toHaveBeenCalledExactlyOnceWith("/arena-exemplo/convite/o-token");
     });
 

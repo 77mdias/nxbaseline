@@ -213,15 +213,19 @@ describe("my account", () => {
     expect(screen.getByRole("link", { name: "Hoje" })).toBeTruthy();
   });
 
-  it("signs out and says so at the entrance of the arena, or says it failed", async () => {
+  it("signs out, forgets the last access and says so at the entrance of the arena, or says it failed", async () => {
     const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    const written = vi.spyOn(document, "cookie", "set");
     const request = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(Response.json({ ok: true }));
     vi.stubGlobal("fetch", request);
     await open("aluno");
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Não deu para sair. Confira a internet e toque em Sair de novo.");
     expect(assign).not.toHaveBeenCalled();
+    expect(written).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(assign).toHaveBeenCalledExactlyOnceWith("/arena-exemplo?aviso=saiu");
+    // The same path as when it was written: with another one, the browser would keep the old cookie.
+    expect(written.mock.calls).toEqual([["ultimo_acesso=; Path=/entrar/acessos; Max-Age=0; SameSite=Lax; Secure"]]);
   });
 });

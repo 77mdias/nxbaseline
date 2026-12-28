@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { forgetAccess } from "@/lib/entry";
 import { sendAccess } from "@/lib/send-access";
 import { useOffline } from "../use-offline";
 import { Button } from "../ui/button";
 
-/** Leaves the account in this device and opens `to`. */
+/** The only way out of an account: every screen that ends the session uses it. Opens `to`. */
 export function SignOut({ to, children = "Sair" }: { to: string; children?: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -15,7 +16,10 @@ export function SignOut({ to, children = "Sair" }: { to: string; children?: stri
     setBusy(true);
     setProblem(undefined);
     const { refusal } = await sendAccess("POST /sair");
-    if (!refusal) return location.assign(to);
+    if (!refusal) {
+      forgetAccess();
+      return location.assign(to);
+    }
     setBusy(false);
     setProblem(refusal.mensagem || `Não deu para sair. Confira a internet e toque em ${children} de novo.`);
   }
