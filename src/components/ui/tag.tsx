@@ -20,5 +20,5 @@ export function StatusTag({ status, children }: { status: keyof typeof STATUS; c
 
 /** Marks invented names and numbers. */
 export function ExampleTag({ children = "Exemplo" }: { children?: ReactNode }) {
-  return <span className="inline-block rounded-sm border border-current px-[7px] py-px text-[13px] leading-normal font-bold">{children}</span>;
+  return <span className="inline-block rounded-sm border border-current px-[7px] py-px font-body text-[13px] leading-normal font-bold font-stretch-normal">{children}</span>;
 }
