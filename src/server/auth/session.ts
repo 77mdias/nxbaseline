@@ -80,6 +80,7 @@ export async function linksOf(tx: Tx, contaId: string): Promise<ArenaLink[]> {
 export const toLink = ({ slug, arena, papel }: ArenaLink): Link => ({ arena: { slug, nome: arena }, papel });
 
 export type Session = {
+  id: string;
   contaId: string;
   /** Null when the person signs in only by phone. */
   email: string | null;
@@ -109,6 +110,7 @@ export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
     withContext(db, { readOnly: true }, async (tx) => {
       const [found] = await tx
         .select({
+          id: session.id,
           contaId: user.id,
           email: sql<string | null>`case when ${user.emailVerified} then ${user.email} end`,
           trocarSenha: user.trocar_senha,
@@ -121,4 +123,9 @@ export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
       return found ? { ...found, vinculos: await linksOf(tx, found.contaId) } : null;
     }),
   );
+}
+
+/** Again, inside the transaction that depends on it. */
+export async function isOpen(tx: Tx, { id }: Session): Promise<boolean> {
+  return (await tx.select({ id: session.id }).from(session).where(and(eq(session.id, id), gt(session.expiresAt, sql`now()`)))).length === 1;
 }

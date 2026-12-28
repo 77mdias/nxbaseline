@@ -50,7 +50,11 @@ export async function createAccount(tx: Tx, env: Env, email: string | null, pass
 export async function replacePassword(tx: Tx, env: Env, contaId: string, passwordHash: string): Promise<void> {
   const { internalAdapter } = await authIn(tx, env).$context;
   await internalAdapter.updatePassword(contaId, passwordHash);
-  await internalAdapter.updateUser(contaId, { trocar_senha: false, provisoria_expira_em: null, provisoria_usada_em: null });
+  // Not through Better Auth, which leaves out, in silence, the columns it does not know.
+  await tx
+    .update(schema.user)
+    .set({ trocar_senha: false, provisoria_expira_em: null, provisoria_usada_em: null })
+    .where(eq(schema.user.id, contaId));
   await internalAdapter.deleteUserSessions(contaId);
   await tx.delete(schema.verification).where(eq(schema.verification.conta_id, contaId));
 }

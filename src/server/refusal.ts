@@ -15,3 +15,5 @@ export class Refusal extends Error {
     super(erro.codigo);
   }
 }
+
+export const NO_SESSION = { codigo: "sem_sessao", mensagem: "Entre para continuar." } as const satisfies ErrorBody["erro"];

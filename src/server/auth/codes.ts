@@ -69,3 +69,7 @@ export async function findMark(tx: Tx, env: Env, mark: Mark): Promise<string | n
     .where(and(eq(verification.identifier, keyedHash(env, mark)), gt(verification.expiresAt, sql`now()`)));
   return found?.conta_id ?? null;
 }
+
+export async function dropMark(tx: Tx, env: Env, mark: Mark): Promise<void> {
+  await tx.delete(verification).where(eq(verification.identifier, keyedHash(env, mark)));
+}

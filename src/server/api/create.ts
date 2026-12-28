@@ -2,11 +2,16 @@ import { type ErrorHandler, Hono } from "hono";
 import { routePath } from "hono/route";
 import type { ApiEnv } from "../env";
 import { log } from "../log";
+import { Refusal } from "../refusal";
 import { fail } from "./access";
 import { refuseForeignOrigin } from "./origin";
 
 /** The message may quote a query or a value typed by someone: only the kind of error is logged. */
 export const answerError: ErrorHandler<ApiEnv> = (error, c) => {
+  if (error instanceof Refusal) {
+    if (error.retryAfter) c.header("Retry-After", String(error.retryAfter));
+    return fail(c, error.erro.codigo, error.erro.mensagem, error.erro.campos);
+  }
   log({ evento: "erro_api", rota: routePath(c), codigo: error.name });
   return fail(c, "erro_interno", "Algo deu errado. Tente de novo.");
 };
