@@ -1,38 +1,21 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { startServer } from "./server";
 
 /** The real build, running in workerd: one Worker answers pages, API, queue and cron. */
-let server: ChildProcess;
+let server: ReturnType<typeof startServer>;
 let origin = "";
-let output = "";
-
-async function until<T>(read: () => T | undefined, what: string, seconds: number): Promise<T> {
-  for (let tries = 0; tries < seconds * 10; tries++) {
-    const value = read();
-    if (value) return value;
-    if (server.exitCode !== null) throw new Error(`the server stopped:\n${output}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`gave up waiting for ${what}`);
-}
 
 beforeAll(async () => {
-  // A machine short of memory takes a while to load the build, so the wait is generous.
   // No test here reaches a database; the address only has to exist for the Worker to start.
   const database = "postgres://nobody:nothing@127.0.0.1:1/none";
-  server = spawn("node_modules/.bin/vite", ["preview", "--bypass-lock", "--host", "127.0.0.1"], {
-    env: {
-      ...process.env,
-      NO_COLOR: "1",
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: database,
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: database,
-    },
+  server = startServer("vite", ["preview", "--bypass-lock", "--host", "127.0.0.1"], {
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: database,
+    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: database,
   });
-  for (const stream of [server.stdout, server.stderr]) stream?.on("data", (chunk) => (output += chunk));
-  origin = await until(() => /Local:\s+(http:\/\/127\.0\.0\.1:\d+)/.exec(output)?.[1], "the preview server", 60);
+  origin = await server.printed(/Local:\s+(http:\/\/127\.0\.0\.1:\d+)/, "the preview server", 60);
 }, 65_000);
 
-afterAll(() => void server.kill());
+afterAll(() => server.stop());
 
 const nonceOf = (response: Response) =>
   /script-src 'self' 'nonce-([^']+)'/.exec(response.headers.get("Content-Security-Policy") ?? "")?.[1];
@@ -81,6 +64,16 @@ it("serves the hashed files with a long cache", async () => {
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
 });
 
+it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => {
+  const font = await fetch(`${origin}/fonts/figtree-latin-var.woff2`);
+  expect(font.headers.get("Cache-Control")).toBe("public, max-age=2592000");
+  const again = await fetch(font.url, { headers: { "If-None-Match": font.headers.get("ETag") ?? "" } });
+  expect([again.status, again.headers.get("Cache-Control")]).toEqual([304, "public, max-age=2592000"]);
+  const missing = await fetch(`${origin}/fonts/nao-existe.woff2`);
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("Cache-Control") ?? "").not.toContain("2592000");
+});
+
 it("answers the API with the security headers", async () => {
   const response = await fetch(`${origin}/api/vivo`);
   expect(await response.json()).toEqual({ vivo: true });
@@ -91,6 +84,6 @@ it("answers the API with the security headers", async () => {
 it("runs the cron, which goes through the queue and comes back to the same Worker", async () => {
   const response = await fetch(`${origin}/cdn-cgi/local/scheduled?format=json`);
   expect(await response.json()).toMatchObject({ outcome: "ok" });
-  const line = await until(() => /\{"evento":"tarefa".*\}/.exec(output)?.[0], "the queue", 20);
+  const line = await server.printed(/(\{"evento":"tarefa".*\})/, "the queue", 20);
   expect(JSON.parse(line)).toMatchObject({ codigo: "rotina_global", resultado: "ok" });
 });

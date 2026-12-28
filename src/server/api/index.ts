@@ -1,9 +1,4 @@
-import { type ErrorHandler, Hono } from "hono";
-import { routePath } from "hono/route";
-import type { ApiEnv } from "../env";
-import { log } from "../log";
-import { fail } from "./access";
-import { refuseForeignOrigin } from "./origin";
+import { createApi } from "./create";
 import { acesso } from "./acesso";
 import { aulas } from "./aulas";
 import { cadastros } from "./cadastros";
@@ -52,22 +47,7 @@ const modules = [
   demonstracao,
 ];
 
-/** The message may quote a query or a value typed by someone: only the kind of error is logged. */
-export const answerError: ErrorHandler<ApiEnv> = (error, c) => {
-  log({ evento: "erro_api", rota: routePath(c), codigo: error.name });
-  return fail(c, "erro_interno", "Algo deu errado. Tente de novo.");
-};
-
-export const api = new Hono<ApiEnv>();
-
-api.use(async (c, next) => {
-  await next();
-  c.header("Cache-Control", "no-store");
-});
-api.use(refuseForeignOrigin);
+export const api = createApi();
 
 api.route("/api", saude);
 for (const routes of modules) api.route("/api/v1", routes);
-
-api.notFound((c) => fail(c, "nao_encontrado", "Não encontrado."));
-api.onError(answerError);
