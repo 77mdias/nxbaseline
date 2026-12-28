@@ -94,7 +94,7 @@ export function withHyperdrive(text: string, environment: string, binding: strin
 
 export async function setup(environment: string, only: string | undefined, tools: Outside = outside, file = "wrangler.jsonc"): Promise<void> {
   const { neon, gh, wrangler, cloudflare, ask, confirm } = tools;
-  const { name = "", hyperdrive, queues, secrets } = readConfig({ config: file, env: environment });
+  const { name = "", hyperdrive, queues, secrets } = readConfig({ config: file, env: environment }, { hideWarnings: true });
   const neonJson = (...args: string[]) => JSON.parse(neon(...args, "--output", "json")) as unknown;
 
   // ---- Is everyone signed in? ----
@@ -228,7 +228,7 @@ if (import.meta.main) {
   } catch (error) {
     // An error of the database may quote a command or an address: only its code shows.
     const { code, message } = error as { code?: string; message: string };
-    console.error(`\nParou:\n- ${code ? `o banco recusou (${code}).` : message}\nO que já foi criado fica. Rode de novo para continuar.`);
+    console.error(`\nParou:\n- ${code ? `o banco recusou (${code}).` : message}\nRode de novo quando quiser: o que já existe não é refeito.`);
     process.exitCode = 1;
   }
 }
