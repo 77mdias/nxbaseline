@@ -17,6 +17,7 @@ export const ERROR_STATUS = {
   muitas_tentativas: 429,
   erro_interno: 500,
   asaas_indisponivel: 502,
+  envio_indisponivel: 502,
   banco_indisponivel: 503,
 } as const;
 
