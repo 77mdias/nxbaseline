@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { type Link, newPasswordRequest, PASSWORD_RULE, recoveryRequest } from "@/contracts/acesso";
+import { ATTEMPTS_WINDOW_MINUTES, type Link, newPasswordRequest, PASSWORD_RULE, recoveryRequest } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
-import { sendAccess } from "@/lib/send-access";
+import { type Refusal, sendAccess } from "@/lib/send-access";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/field";
 import { CodeField, ResendCode } from "./code";
@@ -16,7 +16,13 @@ import { SUPPORT_CONTACT } from "./support";
 /** The same with or without an account behind the address. */
 const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
 
-const requestCode = async (email: string) => (await sendAccess("POST /senha/codigo", { email })).refusal;
+/** The text of the contract ends with "ou recupere a senha", which is what the person is doing here. */
+const here = (refusal?: Refusal): Refusal | undefined =>
+  refusal?.codigo === "muitas_tentativas"
+    ? { ...refusal, mensagem: `Muitas tentativas. Espere ${ATTEMPTS_WINDOW_MINUTES} minutos e tente de novo.` }
+    : refusal;
+
+const requestCode = async (email: string) => here((await sendAccess("POST /senha/codigo", { email })).refusal);
 
 type RecoverProps = {
   /** Where the sign-in is. */
@@ -84,7 +90,7 @@ export function Recover({ signIn, onDone }: RecoverProps) {
         send={async (fields) => {
           const { answer, refusal } = await sendAccess("POST /senha/nova", read(fields).pedido);
           if (answer) setLinks(answer.passo === "pronto" ? answer.vinculos : []);
-          return refusal;
+          return here(refusal);
         }}
         sending="Salvando"
         submit="Salvar"

@@ -243,6 +243,7 @@ describe("choosing the access", () => {
 
 describe("recovering the password", () => {
   const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
+  const WAIT = "Muitas tentativas. Espere 15 minutos e tente de novo.";
 
   it("says the same for any address, and moves the focus to the next title", async () => {
     await askForCode();
@@ -314,11 +315,21 @@ describe("recovering the password", () => {
     await user.type(field("E-mail"), "maria@exemplo.example");
     refuse(examples["POST /senha/codigo"].recusas.muitas_tentativas);
     await press("Enviar o código");
-    expect((await screen.findByRole("alert")).textContent).toBe(refusals.tentativas.mensagem);
+    expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
     goOffline();
     await press("Enviar o código");
     expect((await screen.findByRole("alert")).textContent).toContain("Confira a internet");
     expect(field("E-mail").value).toBe("maria@exemplo.example");
+  });
+
+  it("tells whoever tried the code too many times to wait, and not to recover the password, which is this", async () => {
+    await askForCode();
+    refuse(NOVA.recusas.muitas_tentativas);
+    await user.type(field("Código de 6 números"), "123456");
+    await user.type(field("Senha nova"), "outra senha");
+    await press("Salvar");
+    expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
+    expect([field("Código de 6 números").value, field("Senha nova").value]).toEqual(["123456", "outra senha"]);
   });
 
   it("sends another code only after 60 seconds, and then waits again", async () => {
