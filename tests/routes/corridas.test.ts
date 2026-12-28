@@ -156,6 +156,56 @@ describe("voiding the invite of a manager while the person accepts it", () => {
   });
 });
 
+/** Both reach for what the owner holds, `one` ahead of `two`, and go on in that order. */
+async function inLineFor<A, B>(pessoa: string, one: () => Promise<A>, two: () => Promise<B>): Promise<[A, B]> {
+  const waiting = async () => (await owner`select from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`).length;
+  let answers: [Promise<A>, Promise<B>] | undefined;
+  await owner.begin(async (tx) => {
+    await tx`select from pessoas where id = ${pessoa} for update`;
+    const first = one();
+    await expect.poll(waiting, { timeout: 20_000 }).toBe(1);
+    answers = [first, two()];
+    await expect.poll(waiting, { timeout: 20_000 }).toBe(2);
+  });
+  return Promise.all(answers as [Promise<A>, Promise<B>]);
+}
+
+describe("inviting the same manager again while the person accepts (A-74)", () => {
+  let email: string;
+  let pessoa: string;
+  let token: string;
+  let codigo: string;
+  beforeEach(async () => {
+    email = `${randomUUID()}@exemplo.example`;
+    pessoa = await makeRecord(arena);
+    await owner`update pessoas set email_contato = ${email} where id = ${pessoa}`;
+    token = await makeToken(arena, pessoa, "gestor");
+    codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+  });
+  const again = () =>
+    page(0).call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "convidar", nome: "Nome Corrigido", email, maior_de_18: true, senha: PASSWORD } });
+  const invites = async () => {
+    const rows = await owner`select aceito_em is not null as aceito, anulado_em is not null as anulado from convites where arena_id = ${arena.id} order by criado_em, aceito_em, anulado_em`;
+    return rows.map(({ aceito, anulado }) => (aceito ? "aceito" : anulado ? "anulado" : "aberto"));
+  };
+
+  it("accepted first: whoever invites waits, and hears that the person already has this access", async () => {
+    const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), again);
+    expect(accepted.status).toBe(200);
+    expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_tem_acesso } });
+    expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+    expect(await invites()).toEqual(["aceito"]);
+  });
+
+  it("invited first: the link from before no longer opens, and the new one is good", async () => {
+    const [invited, accepted] = await inLineFor(pessoa, again, () => accept(token, email, codigo));
+    expect([invited.status, accepted.status]).toEqual([200, 410]);
+    expect(await rolesOf(pessoa)).toEqual([]);
+    expect((await invites()).toSorted()).toEqual(["aberto", "anulado"]);
+    expect(await owner`select nome from pessoas where id = ${pessoa}`).toEqual([{ nome: "Nome Corrigido" }]);
+  });
+});
+
 /** `second` makes it by the route, which leaves the line that says whose it is. */
 const makeInvite = async (id: string) => {
   const { body } = await page(1).call("POST /:arena/gestor/pessoas/:id/convite", { params: { arena: arena.slug, id }, body: { papel: "professor" } });
