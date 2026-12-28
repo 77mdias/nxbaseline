@@ -21,10 +21,13 @@ const nonceOf = (response: Response) =>
   /script-src 'self' 'nonce-([^']+)'/.exec(response.headers.get("Content-Security-Policy") ?? "")?.[1];
 
 describe("pages", () => {
-  it("reads the API inside the process", async () => {
-    const response = await fetch(origin);
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Serviço no ar");
+  // shortcut: no screen calls `readApi` yet; check here the first one that does.
+  it("shows the landing and its policy", async () => {
+    for (const [path, title] of [["/", "O mês inteiro"], ["/privacidade", "Política de Privacidade"]]) {
+      const response = await fetch(origin + path);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toMatch(new RegExp(`<h1[^>]*>${title}`));
+    }
   });
 
   it("puts the nonce of the response in every script and uses no inline style", async () => {
