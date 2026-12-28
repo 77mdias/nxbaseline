@@ -1,0 +1,81 @@
+name: deploy
+
+# By hand only, in Actions > deploy > Run workflow. No push publishes anything.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: Onde publicar
+        type: choice
+        options: [homologacao, producao]
+        required: true
+      ensaio:
+        description: Só ensaiar, sem gravar no banco nem publicar
+        type: boolean
+        default: true
+
+permissions: {}
+
+# One at a time, whatever the environment, and never stopping the one that is halfway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+# This log is public: no step may print a connection string, a token or personal data.
+jobs:
+  conferir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Só a main, com o CI verde, em ambiente fechado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMBIENTE: ${{ inputs.ambiente }}
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || stop "Só a main é publicada."
+          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push" \
+            --jq '.workflow_runs[0].conclusion // "sem resultado"')
+          [ "$ci" = success ] || stop "O ci deste commit não passou ($ci). Espere terminar ou corrija, e rode de novo."
+          # GitHub creates an environment that is missing as soon as a job names it, and open to every branch.
+          branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$AMBIENTE/deployment-branch-policies" \
+            --jq '[.branch_policies[].name] | join(",")' 2>/dev/null) || branches=
+          [ "$branches" = main ] || stop "O ambiente $AMBIENTE não existe no GitHub, ou não está liberado só para a main."
+          # Production also waits for a person, whom nobody skips. An answer that does not come counts as a no.
+          # GitHub returns `can_admins_bypass`, but its documentation does not mention it (seen in 2026-12).
+          if [ "$AMBIENTE" = producao ]; then
+            closed=$(gh api "repos/$GITHUB_REPOSITORY/environments/$AMBIENTE" \
+              --jq '([.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0) and .can_admins_bypass == false' \
+              2>/dev/null) || closed=
+            [ "$closed" = true ] || stop "O ambiente producao precisa exigir um revisor e não deixar administrador pular as regras."
+          fi
+
+  publicar:
+    needs: conferir
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    environment: ${{ inputs.ambiente }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Without any secret: installing and building run code of the dependencies.
+      - run: pnpm build
+        env:
+          CLOUDFLARE_ENV: ${{ inputs.ambiente }}
+      - run: pnpm app:deploy "$AMBIENTE" ${PUBLICAR:+--publicar}
+        env:
+          AMBIENTE: ${{ inputs.ambiente }}
+          PUBLICAR: ${{ !inputs.ensaio && 'sim' || '' }}
+          DATABASE_URL_OWNER: ${{ secrets.DATABASE_URL_OWNER }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

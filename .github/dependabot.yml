@@ -29,3 +29,7 @@ updates:
     cooldown: { default-days: 7 }
     groups:
       docker: { patterns: ["*"] }
+    ignore:
+      # The project runs on Node 24: a new major is a change of its own.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

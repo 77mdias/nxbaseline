@@ -5,11 +5,24 @@ import { answerError } from "@/server/api/create";
 import { refuseForeignOrigin } from "@/server/api/origin";
 import type { ApiEnv, Env } from "@/server/env";
 import { Hono } from "hono";
+import { migrationVersions } from "../../db/migrations";
+import { hyperdrive, ownerUrl } from "../db/connection";
+import { owner } from "../db/fixtures";
 
 const HOST = "https://nxbaseline.wdias.tech";
-const database = (connectionString: string) => ({ DB_APP: { connectionString } }) as Env;
+const databases = (app = hyperdrive("nx_app"), auth = hyperdrive("nx_auth")) => ({ DB_APP: app, DB_AUTH: auth }) as Env;
 
 afterEach(() => void vi.restoreAllMocks());
+
+const unavailable = { erro: { codigo: "banco_indisponivel", mensagem: "Banco de dados fora do ar." } };
+
+async function health(env: Env, version?: string) {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const response = await api.request(`${HOST}/api/saude`, { headers: version ? { "X-Versao": version } : {} }, env);
+  const lines = log.mock.calls.map(([line]) => JSON.parse(line as string));
+  log.mockRestore();
+  return { status: response.status, body: await response.json(), lines };
+}
 
 describe("health", () => {
   it("answers /api/vivo without any database", async () => {
@@ -18,19 +31,66 @@ describe("health", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
-  it("answers /api/saude when the database does", async () => {
-    const url = process.env.DATABASE_URL_OWNER;
-    if (!url) throw new Error("DATABASE_URL_OWNER is not set");
-    const response = await api.request(`${HOST}/api/saude`, {}, database(url));
-    expect(response.status).toBe(200);
+  it("answers 200 with the database of this code, and with one ahead of it", async () => {
+    const ok = { status: 200, body: { banco: true }, lines: [] };
+    expect(await health(databases())).toEqual(ok);
+    await owner`insert into schema_migrations (version) values ('20990101000000')`;
+    try {
+      expect(await health(databases())).toEqual(ok);
+    } finally {
+      await owner`delete from schema_migrations where version = '20990101000000'`;
+    }
   });
 
-  it("answers 503 without a database, and shows no address or cause", async () => {
-    const response = await api.request(`${HOST}/api/saude`, {}, database("postgres://someone:hidden@127.0.0.1:1/x"));
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      erro: { codigo: "banco_indisponivel", mensagem: "Banco de dados fora do ar." },
-    });
+  // Two pull requests may go in out of the order of their migrations.
+  it("answers 503 while any migration is missing, even if later ones are there", async () => {
+    const versions = migrationVersions();
+    expect(versions.length).toBeGreaterThan(2);
+    for (const version of versions) {
+      await owner`delete from schema_migrations where version = ${version}`;
+      try {
+        const lines = [{ evento: "saude", resultado: "banco_atrasado_ou_papel_errado" }];
+        expect(await health(databases())).toEqual({ status: 503, body: unavailable, lines });
+      } finally {
+        await owner`insert into schema_migrations (version) values (${version})`;
+      }
+    }
+  });
+
+  it("answers 503 when a connection has the role of the other, or of the owner", async () => {
+    for (const env of [
+      databases(hyperdrive("nx_auth"), hyperdrive("nx_app")),
+      databases({ connectionString: ownerUrl }),
+      databases(undefined, { connectionString: ownerUrl }),
+    ]) {
+      expect(await health(env)).toMatchObject({ status: 503, body: unavailable });
+    }
+  });
+
+  it("answers 503 to whoever asks for another version, and does not say its own", async () => {
+    const env = { ...databases(), VERSAO: { id: "esta-versao", tag: "", timestamp: "" } };
+    expect((await health(env, "esta-versao")).status).toBe(200);
+    expect((await health(env)).status).toBe(200);
+    const lines = [{ evento: "saude", resultado: "outra_versao" }];
+    expect(await health(env, "outra")).toEqual({ status: 503, body: unavailable, lines });
+    expect((await health(databases(), "outra")).status).toBe(503);
+  });
+
+  it("answers 503 in staging without the list of who may get e-mail", async () => {
+    const staging = { ...databases(), AMBIENTE: "homologacao" } as const;
+    const lines = [{ evento: "saude", resultado: "sem_lista_de_email" }];
+    for (const list of [undefined, "", " , "]) {
+      expect(await health({ ...staging, EMAIL_PERMITIDOS: list })).toEqual({ status: 503, body: unavailable, lines });
+    }
+    expect((await health({ ...staging, EMAIL_PERMITIDOS: "pessoa@example.com" })).status).toBe(200);
+  });
+
+  it("answers 503 without one of the databases, and shows no address or cause", async () => {
+    const nowhere = { connectionString: "postgres://someone:hidden@127.0.0.1:1/x" };
+    const lines = [{ evento: "saude", resultado: "banco_sem_resposta" }];
+    for (const env of [databases(nowhere), databases(undefined, nowhere)]) {
+      expect(await health(env)).toEqual({ status: 503, body: unavailable, lines });
+    }
   });
 });
 

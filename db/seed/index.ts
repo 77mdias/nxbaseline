@@ -5,7 +5,7 @@
 import postgres from "postgres";
 import { hashPassword } from "../../src/server/auth/password.ts";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "db"]);
+export const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "db"]);
 
 export function assertLocal(url: string): void {
   const { hostname } = new URL(url);

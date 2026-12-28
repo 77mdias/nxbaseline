@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { migrationVersions } from "../../db/migrations";
 import { startServer } from "./server";
 
 /** The real build, running in workerd: one Worker answers pages, API, queue and cron. */
@@ -90,15 +91,19 @@ it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => 
   expect(missing.headers.get("Cache-Control") ?? "").not.toContain("2592000");
 });
 
-it("has no way to divert an e-mail to Mailpit", () => {
+it("carries the migrations it needs, for the health check, and no way to divert an e-mail to Mailpit", async () => {
   const code = readdirSync("dist/server", { recursive: true, encoding: "utf8" }).filter((file) => /\.m?js$/.test(file));
-  expect(code).toContain("index.js");
-  expect(code.filter((file) => readFileSync(`dist/server/${file}`, "utf8").includes("MAILPIT_URL"))).toEqual([]);
+  const having = (text: string) => code.filter((file) => readFileSync(`dist/server/${file}`, "utf8").includes(text));
+  expect(having(migrationVersions().join())).not.toEqual([]);
+  expect(having("MAILPIT_URL")).toEqual([]);
+  expect((await fetch(`${origin}/api/saude`)).status).toBe(503);
 });
 
 it("answers the API with the security headers", async () => {
   const response = await fetch(`${origin}/api/vivo`);
   expect(await response.json()).toEqual({ vivo: true });
+  // Only in staging.
+  expect(response.headers.has("X-Robots-Tag")).toBe(false);
   expect(response.headers.get("Strict-Transport-Security")).toBeTruthy();
   expect((await fetch(`${origin}/api/v1/entrar`, { method: "POST" })).status).toBe(403);
 });
