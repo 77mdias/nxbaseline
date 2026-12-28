@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Tx, withContext, withDb } from "@/server/db";
 import { convites, vinculos } from "@/server/db/schema";
-import { asApp, asAuth, ownerUrl } from "./connection";
+import { asApp, asAuth, asNexa, ownerUrl } from "./connection";
 import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, overlap, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
@@ -237,6 +237,48 @@ describe("at the same time", () => {
   });
 });
 
+/** Runs `act` in a transaction whose `now()` is before what `make` saves, as when it waited in line. */
+const later = <T>(connect: typeof asAuth, context: object, make: () => Promise<string>, act: (tx: Tx, token: string) => Promise<T>) =>
+  connect(context, async (tx) => {
+    await tx.execute(sql`select 1`);
+    return act(tx, await make());
+  });
+
+describe("in a transaction that began before the invite was made", () => {
+  it("accepts it", async () => {
+    const conta = await makeAccount("com e-mail");
+    expect(await later(asAuth, { arenaId: arena.id, contaId: conta }, () => makeInvite(arena, pessoa), accept)).toBe("aluno");
+  });
+
+  it("voids it", async () => {
+    await later(asApp, { arenaId: arena.id }, () => makeInvite(arena, pessoa), (tx, token) =>
+      tx.update(convites).set({ anulado_em: new Date() }).where(eq(convites.token_hash, token)));
+    expect(await owner`select from convites where pessoa_id = ${pessoa} and anulado_em is not null`).toHaveLength(1);
+  });
+
+  it("lets Nexa invite the first manager twice at once, and only the second invite is good", async () => {
+    const empty = await makeArena();
+    const [first, second] = [hashOf(randomUUID()), hashOf(randomUUID())];
+    const invite = async (tx: Tx, token: string) =>
+      only(await tx.execute<{ ok: boolean }>(sql`select convidar_primeiro_gestor(${empty.id}, 'Gestora', 'gestora@exemplo.example', ${token}) as ok`)).ok;
+    const waiting = asNexa(async (tx) => {
+      const { pid } = only(await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`));
+      // The other one starts later, gets there first, and holds the arena until this one waits for it.
+      let mine: Promise<boolean> | undefined;
+      await asNexa(async (other) => {
+        expect(await invite(other, first)).toBe(true);
+        mine = invite(tx, second);
+        mine.catch(() => {});
+        await expect.poll(async () => (await owner`select from pg_stat_activity where pid = ${pid} and wait_event_type = 'Lock'`).length).toBe(1);
+      });
+      return mine;
+    });
+    expect(await waiting).toBe(true);
+    const open = await owner`select token_hash from convites where arena_id = ${empty.id} and anulado_em is null`;
+    expect([...open]).toEqual([{ token_hash: second }]);
+  });
+});
+
 describe("the person of an invite", () => {
   it("is still active: whoever was removed gets no access back", async () => {
     const token = await makeInvite(arena, pessoa);
@@ -292,12 +334,27 @@ describe("the marks of an invite", () => {
       [undefined, from(36_500)],
       [undefined, from(7.01)],
       [undefined, from(-1)],
-      // Dated in the future, it would be good for years.
-      [from(3650), from(3655)],
+      [from(-1), from(6.01)],
     ] as const) {
       await expect(dated(criado_em, expira_em)).rejects.toMatchObject({ cause: { constraint_name: "convites_ate_7_dias" } });
     }
+    // Dated in the future, it would be good for years.
+    await expect(dated(from(3650), from(3655))).rejects.toMatchObject({ cause: { constraint_name: "convites_criado_no_futuro" } });
     await dated(undefined, from(6.99));
+  });
+
+  it("and never give it another term, not even the owner, inside a function or out", async () => {
+    const token = await makeInvite(arena, pessoa);
+    const nextDay = "criado_em + interval '1 day'";
+    for (const change of ["expira_em = expira_em + interval '1 hour'", `criado_em = ${nextDay}`, `criado_em = ${nextDay}, expira_em = ${nextDay} + interval '7 days'`]) {
+      await expect(owner.unsafe(`update convites set ${change} where token_hash = '${token}'`)).rejects.toMatchObject({
+        code: "23514",
+        constraint_name: "convites_prazo_fixo",
+      });
+      await expect(
+        asApp({ arenaId: arena.id }, (tx) => tx.execute(sql.raw(`update convites set ${change} where token_hash = '${token}'`))),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+    }
   });
 
   it("leave one open invite for each person and role", async () => {
