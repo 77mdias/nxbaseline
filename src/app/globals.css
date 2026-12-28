@@ -1,2 +1,69 @@
 @import "tailwindcss";
 @import "../../design-system/tailwind-theme.css";
+/*
+ * What the Tailwind theme lacks: focus, layout and motion variables, the dark theme and the `ds-*` classes.
+ * `data-theme` goes on <html>: the border and focus variables resolve there, and an inner element keeps the light ones.
+ */
+@import "../../design-system/tokens.css" layer(components);
+
+/* `breakpoint` of tokens.json, by hand because a media query cannot read a variable. */
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-sm: 560px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1440px;
+}
+
+@font-face {
+  font-family: Archivo;
+  src: url("/fonts/archivo-latin-var.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Figtree;
+  src: url("/fonts/figtree-latin-var.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@layer base {
+  [data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    border-radius: 4px;
+    outline: var(--border-focus);
+    outline-offset: 3px;
+  }
+}
+
+/* For every area with a strong background: the focus ring, and on the ball color the error text, change to stay visible. */
+@utility on-night {
+  --border-focus: var(--focus-on-night);
+}
+
+@utility on-accent {
+  --border-focus: var(--focus-on-accent);
+  --error-text: var(--color-night);
+}
+
+@utility on-late {
+  --border-focus: var(--focus-on-late);
+}
+
+/* A light card inside one of the areas above. */
+@utility on-light {
+  --border-focus: 3px solid var(--color-focus);
+  --error-text: var(--color-late);
+}
