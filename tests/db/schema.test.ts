@@ -7,7 +7,7 @@ import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
 import { asAuth } from "./connection";
-import { owner } from "./fixtures";
+import { makeAccount, owner } from "./fixtures";
 
 type Column = { type: string; required: boolean; hasDefault: boolean; list?: string[] };
 
@@ -43,6 +43,8 @@ it("the Drizzle schema has the tables, columns and closed lists of the migration
 
 it("fits the installed Better Auth, as nx_auth, inside a transaction of ours", async () => {
   const email = `${randomUUID()}@exemplo.example`;
+  const nexa = await makeAccount("com e-mail");
+  await owner`update "user" set admin_nexa = true where id = ${nexa}`;
   const undo = new Error("undo");
   const work = asAuth({}, async (tx) => {
     const auth = betterAuth({
@@ -61,6 +63,10 @@ it("fits the installed Better Auth, as nx_auth, inside a transaction of ours", a
     expect(session?.user).toMatchObject({ email, emailVerified: false, name: "" });
     const enabled = await auth.api.enableTwoFactor({ body: { password }, headers: new Headers({ cookie }) });
     expect(enabled).toMatchObject({ totpURI: expect.stringContaining("otpauth://") });
+
+    // A Nexa account goes on working: only the mark itself is out of reach.
+    const { internalAdapter } = await auth.$context;
+    expect(await internalAdapter.updateUser(nexa, { twoFactorEnabled: true })).toMatchObject({ id: nexa, twoFactorEnabled: true });
     throw undo;
   });
   await expect(work).rejects.toBe(undo);

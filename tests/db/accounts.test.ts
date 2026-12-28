@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ArenaRole } from "@/contracts/acesso";
 import { user, vinculos } from "@/server/db/schema";
@@ -15,8 +15,14 @@ beforeEach(async () => {
   arena = await makeArena();
 });
 
-const link = (pessoa_id: string, conta_id: string, papel: ArenaRole, at = arena) =>
-  asApp({ arenaId: at.id }, (tx) => tx.insert(vinculos).values({ arena_id: at.id, pessoa_id, conta_id, papel }));
+const link = (pessoa_id: string, conta_id: string, papel: ArenaRole) =>
+  asApp({ arenaId: arena.id }, (tx) => tx.insert(vinculos).values({ arena_id: arena.id, pessoa_id, conta_id, papel }));
+
+const rolesOf = async (pessoa: string) =>
+  (await owner<{ papel: string }[]>`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`).map(({ papel }) => papel);
+
+const setStatus = (pessoa_id: string, situacao: "ativo" | "inativo") =>
+  asApp({ arenaId: arena.id }, (tx) => tx.update(vinculos).set({ situacao }).where(eq(vinculos.pessoa_id, pessoa_id)));
 
 const change = (id: string, values: Partial<typeof user.$inferInsert>) => asAuth({}, (tx) => tx.update(user).set(values).where(eq(user.id, id)));
 
@@ -74,10 +80,53 @@ describe("an account without a confirmed e-mail", () => {
     await owner`update vinculos set situacao = 'inativo' where conta_id = ${conta}`;
     const other = await makeArena();
     const there = await makePerson(other);
-    await expect(link(there, conta, "aluno", other)).rejects.toMatchObject(violation("vinculos_sem_email_uma_arena"));
+    await expect(makeLink(other, there, conta, "aluno")).rejects.toMatchObject({ constraint_name: "vinculos_sem_email_uma_arena" });
 
     await owner`update "user" set email = ${`${conta}@exemplo.example`}, "emailVerified" = true where id = ${conta}`;
-    await link(there, conta, "gestor", other);
+    await makeLink(other, there, conta, "gestor");
+  });
+});
+
+describe("a link the app makes by itself, without an invite", () => {
+  const REFUSED = violation("vinculos_sem_convite");
+
+  it("gives another role to whoever is already there, takes it away and gives it back", async () => {
+    const { pessoa, conta } = await makeMember(arena, "aluno");
+    await link(pessoa, conta, "gestor");
+    const manager = and(eq(vinculos.pessoa_id, pessoa), eq(vinculos.papel, "gestor"));
+    await asApp({ arenaId: arena.id }, (tx) => tx.update(vinculos).set({ situacao: "inativo" }).where(manager));
+    expect(await rolesOf(pessoa)).toEqual(["aluno"]);
+    await asApp({ arenaId: arena.id }, (tx) =>
+      tx
+        .insert(vinculos)
+        .values({ arena_id: arena.id, pessoa_id: pessoa, conta_id: conta, papel: "gestor" })
+        .onConflictDoUpdate({ target: [vinculos.arena_id, vinculos.pessoa_id, vinculos.papel], set: { situacao: "ativo" } }),
+    );
+    await link(pessoa, conta, "professor");
+    expect(await rolesOf(pessoa)).toEqual(["aluno", "gestor", "professor"]);
+    await setStatus(pessoa, "inativo");
+    expect(await rolesOf(pessoa)).toEqual([]);
+  });
+
+  it("refuses an account that is not of that person there", async () => {
+    const { pessoa } = await makeMember(arena, "aluno");
+    const colleague = await makeMember(arena, "professor");
+    const outsider = await makeMember(await makeArena(), "aluno");
+    const nobody = await makePerson(arena);
+    for (const conta of [colleague.conta, outsider.conta, await makeAccount("com e-mail")]) {
+      await expect(link(pessoa, conta, "gestor")).rejects.toMatchObject(REFUSED);
+      await expect(link(nobody, conta, "aluno")).rejects.toMatchObject(REFUSED);
+    }
+    expect(await rolesOf(pessoa)).toEqual(["aluno"]);
+    expect(await rolesOf(nobody)).toEqual([]);
+  });
+
+  it("refuses whoever has left, who cannot be brought back first either", async () => {
+    const { pessoa, conta } = await makeMember(arena, "aluno");
+    await setStatus(pessoa, "inativo");
+    await expect(link(pessoa, conta, "gestor")).rejects.toMatchObject(REFUSED);
+    await expect(setStatus(pessoa, "ativo")).rejects.toMatchObject(REFUSED);
+    expect(await rolesOf(pessoa)).toEqual([]);
   });
 });
 
@@ -92,11 +141,25 @@ describe("the e-mail of an account", () => {
   it("is asked of a Nexa account, and ends a temporary password", async () => {
     const id = await makeAccount("sem e-mail");
     await expect(change(id, { emailVerified: true })).rejects.toMatchObject(violation("user_sem_email_nunca_confirmado"));
-    await expect(change(id, { admin_nexa: true })).rejects.toMatchObject(violation("user_admin_nexa_confirmado"));
+    await expect(owner`update "user" set admin_nexa = true where id = ${id}`).rejects.toMatchObject({
+      constraint_name: "user_admin_nexa_confirmado",
+    });
     await change(id, { trocar_senha: true });
     const confirmed = { email: `${id}@exemplo.example`, emailVerified: true };
     await expect(change(id, confirmed)).rejects.toMatchObject(violation("user_provisoria_so_sem_email"));
     await change(id, { ...confirmed, trocar_senha: false });
+  });
+});
+
+describe("a Nexa account", () => {
+  it("is marked only by the owner of the database, neither when created nor later by the sign-in", async () => {
+    const values = { email: `${randomUUID()}@exemplo.example`, emailVerified: true, admin_nexa: true };
+    await expect(asAuth({}, (tx) => tx.insert(user).values(values))).rejects.toMatchObject(violation("user_admin_nexa_ao_criar"));
+
+    const id = await makeAccount("com e-mail");
+    await expect(change(id, { admin_nexa: true })).rejects.toMatchObject(violation("user_admin_nexa_ao_alterar"));
+    await owner`update "user" set admin_nexa = true where id = ${id}`;
+    await expect(change(id, { admin_nexa: false })).rejects.toMatchObject(violation("user_admin_nexa_ao_alterar"));
   });
 });
 

@@ -297,6 +297,16 @@ create trigger user_email_confirmado before update on "user" for each row
   when (old."emailVerified" and not new."emailVerified")
   execute function recusar_alteracao('e-mail confirmado não volta atrás');
 
+-- Nobody becomes Nexa through the app: only the owner of the database marks an account. The rest of the row of a
+-- marked one can change, or it could not even turn on its second factor. Triggers, not permission by column,
+-- because Drizzle names every column when it inserts.
+create trigger user_admin_nexa_ao_criar before insert on "user" for each row
+  when (new.admin_nexa and current_user in ('nx_auth', 'nx_app'))
+  execute function recusar_alteracao('só o dono do banco marca conta da Nexa');
+create trigger user_admin_nexa_ao_alterar before update on "user" for each row
+  when (new.admin_nexa <> old.admin_nexa and current_user in ('nx_auth', 'nx_app'))
+  execute function recusar_alteracao('só o dono do banco marca conta da Nexa');
+
 create trigger convites_marca_unica before update on convites for each row
   when ((old.aceito_em is not null and new.aceito_em is distinct from old.aceito_em)
      or (old.anulado_em is not null and new.anulado_em is distinct from old.anulado_em))
@@ -330,6 +340,24 @@ end $$;
 -- `after`, so that the RLS refuses first and the answer says nothing about another arena.
 create trigger vinculos_conta after insert or update of arena_id, conta_id, papel on vinculos
   for each row execute function conferir_conta_do_vinculo();
+
+-- Someone new only comes in through `aceitar_convite`, which runs as the owner. What the app saves by itself, a
+-- promotion or a second role, is for whoever has an active link there with that same account. An ended link is not
+-- enough, and the app cannot bring it back. No `security definer`: the query goes through the RLS of who saves.
+create function conferir_vinculo_do_app() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if not exists (
+    select from public.vinculos v
+    where v.arena_id = new.arena_id and v.pessoa_id = new.pessoa_id and v.conta_id = new.conta_id and v.situacao = 'ativo'
+  ) then
+    raise exception 'sem convite, só quem já tem acesso na arena com esta conta'
+      using errcode = 'check_violation', constraint = tg_name, table = tg_table_name, schema = tg_table_schema;
+  end if;
+  return new;
+end $$;
+
+create trigger vinculos_sem_convite before insert or update on vinculos
+  for each row when (current_user = 'nx_app') execute function conferir_vinculo_do_app();
 
 -- ---------------------------------------------------------------------------
 -- What crosses arenas or reaches the accounts: a closed list, checked with its roles by tests/db/catalog.ts.
@@ -642,7 +670,8 @@ grant execute on function registrar_troca_email(uuid, text), listar_arenas(),
 
 drop table auditoria, aceites, responsaveis, convites, logins_telefone, vinculos, pessoas, arenas, organizacoes,
   registros_acesso, tentativas_login, "twoFactor", verification, account, session, "user";
-drop function arena_atual(), conta_atual(), recusar_alteracao(), conferir_conta_do_vinculo(), arena_por_slug(text),
+drop function arena_atual(), conta_atual(), recusar_alteracao(), conferir_conta_do_vinculo(), conferir_vinculo_do_app(),
+  arena_por_slug(text),
   meus_vinculos(), conta_por_telefone(text), ver_convite(text),
   aceitar_convite(text, text, boolean, boolean, inet), preparar_provisoria(uuid, text), gestores_da_arena(),
   registrar_troca_email(uuid, text), listar_arenas(), cadastrar_arena(uuid, text, text, text, text, text, text, text),

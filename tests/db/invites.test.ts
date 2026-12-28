@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Tx } from "@/server/db";
+import { type Tx, withContext, withDb } from "@/server/db";
 import { convites, vinculos } from "@/server/db/schema";
-import { asApp, asAuth } from "./connection";
+import { asApp, asAuth, ownerUrl } from "./connection";
 import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
@@ -218,7 +218,8 @@ describe("at the same time", () => {
       link(arena, pessoa),
       link(other, await makePerson(other)),
       [{ arenaId: arena.id }, { arenaId: other.id }],
-      asApp,
+      // The app cannot link an account from outside, so this is the owner.
+      (context, run) => withDb({ connectionString: ownerUrl }, (db) => withContext(db, context, run)),
     );
     expect(one.status).toBe("fulfilled");
     expect(two).toMatchObject({ status: "rejected", reason: { cause: { code: "23514", constraint_name: "vinculos_sem_email_uma_arena" } } });

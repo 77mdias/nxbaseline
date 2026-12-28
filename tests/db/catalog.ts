@@ -26,11 +26,12 @@ const APP_ROLES = ["nx_app", "nx_auth", "nx_nexa"];
 /** Global tables that speak of the arenas: the sign-in and Nexa roles reach them only through functions. */
 const ARENA_REGISTERS = ["arenas", "organizacoes"];
 
-/** Closed list of functions, with the only roles that may execute each one. All but the first three run as the owner. */
+/** Closed list of functions, with the only roles that may execute each one. All but the first four run as the owner. */
 const FUNCTIONS: Record<string, string[]> = {
   "arena_atual()": ["nx_app"],
   "conta_atual()": ["nx_app"],
   "recusar_alteracao()": [],
+  "conferir_vinculo_do_app()": [],
   "conferir_conta_do_vinculo()": [],
   "arena_por_slug(text)": ["nx_app", "nx_auth"],
   "preparar_provisoria(uuid, text)": ["nx_app"],

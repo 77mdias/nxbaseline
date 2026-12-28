@@ -62,6 +62,8 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 | `nx_nexa` | Só as funções do painel da Nexa. O `nx_auth` o assume com `set local role nx_nexa` |
 
 - As funções que atravessam arenas são uma lista fechada, com quem executa cada uma, em `tests/db/catalog.ts`.
+- O `nx_app` só cria vínculo para quem já tem um ativo naquela arena, com a mesma conta. Gente nova entra por `aceitar_convite`.
+- Conta da Nexa só é marcada pelo dono do banco, por SQL: `update "user" set admin_nexa = true where email = '…'`. O e-mail precisa estar confirmado.
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define.
