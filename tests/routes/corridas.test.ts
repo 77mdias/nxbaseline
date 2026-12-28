@@ -4,8 +4,8 @@ import { refusals } from "@/contracts/acesso";
 import { createCode } from "@/server/auth/codes";
 import { asAuth, hyperdrive } from "../db/connection";
 import { hashOf, makeArena, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
-import { type Browser, browser, env } from "./client";
-import { type Arena, makePerson, makeToken, PASSWORD, type Person, signedIn } from "./people";
+import { type Browser, browser, env, type Reply } from "./client";
+import { type Arena, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
 
 /*
  * Two managers at the same moment, each with a connection, by the routes (A-51). The first request stops right before it
@@ -39,10 +39,10 @@ const accept = (token: string, email: string, codigo: string, more = {}) =>
   });
 
 /** Runs both, with `one` still open when `two` starts to wait for it. */
-async function inOrder<T>(one: (slow: object) => Promise<T>, two: () => Promise<T>): Promise<[T, T]> {
+async function inOrder<T>(one: (slow: object) => Promise<T>, two: () => Promise<T>, write = "auditoria:INSERT"): Promise<[T, T]> {
   const key = randomInt(1, 2 ** 31);
   // Every change of a manager writes the trail when it already holds everything it needs.
-  const stop = { "teste.esperar": "auditoria:INSERT", "teste.trava": String(key) };
+  const stop = { "teste.esperar": write, "teste.trava": String(key) };
   const slow = { DB_APP: hyperdrive("nx_app", stop), DB_AUTH: hyperdrive("nx_auth", stop) };
   const stopped = () => owner<{ pid: number }[]>`select pid from pg_locks where locktype = 'advisory' and objid = ${key} and not granted`;
   const answers: Promise<T>[] = [];
@@ -153,6 +153,66 @@ describe("voiding the invite of a manager while the person accepts it", () => {
     expect(await outcome()).toEqual({ aceito: false, anulado: true });
     expect(await rolesOf(pessoa)).toEqual([]);
     expect(await owner`select from "user" where email = ${email}`).toHaveLength(0);
+  });
+});
+
+/** `second` makes it by the route, which leaves the line that says whose it is. */
+const makeInvite = async (id: string) => {
+  const { body } = await page(1).call("POST /:arena/gestor/pessoas/:id/convite", { params: { arena: arena.slug, id }, body: { papel: "professor" } });
+  return String(body.link).split("/").at(-1) ?? "";
+};
+
+describe("taking a manager away while an invite they kept is accepted (A-69)", () => {
+  let token: string;
+  let pessoa: string;
+  let use: (more?: object) => Promise<Reply>;
+
+  const withOwnAccount = async () => {
+    const codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), second.conta], second.conta));
+    const body = { como: "conta", codigo, senha: OTHER_PASSWORD, maior_de_18: true };
+    return (more = {}) => page(1).call("POST /:arena/convites/:token", { params: { arena: arena.slug, token }, body, env: more });
+  };
+  const prepare = async (whose: "for themselves" | "for someone else") => {
+    pessoa = whose === "for themselves" ? second.pessoa : await makeRecord(arena, somePhone());
+    token = await makeInvite(pessoa);
+    if (whose === "for themselves") {
+      use = await withOwnAccount();
+      return;
+    }
+    const email = `${randomUUID()}@exemplo.example`;
+    const codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+    use = (more) => accept(token, email, codigo, more);
+  };
+  const outcome = async () =>
+    only(await owner`select aceito_em is not null as aceito, anulado_em is not null as anulado from convites where token_hash = ${hashOf(token)}`);
+
+  it.each(["for themselves", "for someone else"] as const)("accepted first: that access stays, and they are no longer a manager (%s)", async (whose) => {
+    await prepare(whose);
+    const [accepted, removed] = await inOrder((slow) => use(slow), () => remove(page(0), second.pessoa));
+    expect([accepted.status, removed.status]).toEqual([200, 200]);
+    expect(await outcome()).toEqual({ aceito: true, anulado: false });
+    expect(await rolesOf(pessoa)).toEqual(["professor"]);
+    expect(await managers()).toBe(1);
+  });
+
+  it.each(["for themselves", "for someone else"] as const)("taken away first: nobody comes in (%s)", async (whose) => {
+    await prepare(whose);
+    const [removed, accepted] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => use());
+    expect([removed.status, accepted.status]).toEqual([200, 410]);
+    expect(await outcome()).toEqual({ aceito: false, anulado: true });
+    expect(await rolesOf(pessoa)).toEqual([]);
+    expect(await managers()).toBe(1);
+  });
+
+  it("neither waits for the other when they use the invite of another manager with their own account", async () => {
+    // Accepting holds the invite and then looks at the links of this account, one of which is being taken away.
+    pessoa = await makeRecord(arena, somePhone());
+    token = await makeToken(arena, pessoa, "gestor");
+    use = await withOwnAccount();
+    const [accepted, removed] = await inOrder((slow) => use(slow), () => remove(page(0), second.pessoa), "logins_telefone:INSERT");
+    expect([accepted.status, removed.status]).toEqual([410, 200]);
+    expect(await outcome()).toEqual({ aceito: false, anulado: true });
+    expect(await rolesOf(pessoa)).toEqual([]);
   });
 });
 

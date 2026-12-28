@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INVITE_DAYS, provisionalRefusal, refusals } from "@/contracts/acesso";
+import { hyperdrive } from "../db/connection";
 import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
-import { type Browser, browser, deliver, queued, type Reply } from "./client";
+import { type Browser, browser, deliver, env, queued, type Reply } from "./client";
 import { codeFor, mailTo } from "./mail";
 import { ageSessions, type Arena, enter, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, setPassword, signedIn } from "./people";
 
@@ -32,6 +33,8 @@ const rolesOf = async (pessoa: string) =>
   (await owner<{ papel: string }[]>`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`).map(({ papel }) => papel);
 const trail = async () => (await owner<{ acao: string; quem_id: string }[]>`select acao, quem_id from auditoria where arena_id = ${arena.id} order by quando`).map(({ acao, quem_id }) => [acao, quem_id]);
 const tokenIn = (link: unknown) => /\/convite\/([\w-]{43})$/m.exec(String(link))?.[1] ?? "";
+const ask = (from: Browser, token: string, body: object) => from.call("POST /:arena/convites/:token/codigo", { params: params({ token }), body });
+const accept = (from: Browser, token: string, body: object) => from.call("POST /:arena/convites/:token", { params: params({ token }), body });
 const see = async (token = "") => (await browser().call("GET /:arena/convites/:token", { params: params({ token }) })).status;
 const someone = () => `n${crypto.randomUUID()}o@exemplo.example`;
 
@@ -239,7 +242,61 @@ describe("taking a manager away", () => {
     expect(await see(token)).toBe(410);
     // The invite of a student has nothing to do with it.
     expect(await owner`select from convites where pessoa_id = ${student2} and anulado_em is null`).toHaveLength(1);
-    expect((await trail()).at(-1)).toEqual(["gestor_removido", manager.pessoa]);
+    expect(await trail()).toEqual(expect.arrayContaining([["gestor_removido", manager.pessoa], ["convite_anulado", manager.pessoa]]));
+  });
+
+  it("closes every way back that they kept: the invites for themselves, and the ones they made for anyone (A-69)", async () => {
+    const leaving = await makePerson(arena, "gestor");
+    const theirs = await signedIn(leaving.email);
+    const record = await makeRecord(arena, somePhone());
+    const own = tokenIn((await invite(leaving.pessoa, "professor", theirs)).body.link);
+    const made = tokenIn((await invite(record, "professor", theirs)).body.link);
+    const given = tokenIn((await invite(leaving.pessoa, "aluno")).body.link);
+    // The codes are already in their hands.
+    const email = someone();
+    const stranger = browser();
+    await ask(theirs, own, {});
+    await ask(stranger, made, { email });
+
+    expect((await remove(leaving.pessoa)).status).toBe(200);
+    const answers = [
+      await ask(theirs, own, {}),
+      await accept(theirs, own, { como: "conta", codigo: codeFor(leaving.email), senha: OTHER_PASSWORD }),
+      await ask(stranger, made, { email }),
+      await accept(stranger, made, { como: "email", email, codigo: codeFor(email), senha: PASSWORD, termos: true }),
+    ];
+    for (const { status, body } of answers) expect({ status, erro: body.erro }).toEqual({ status: 410, erro: refusals.convite });
+    expect([await see(own), await see(made), await see(given)]).toEqual([410, 410, 410]);
+    for (const pessoa of [leaving.pessoa, record]) expect(await rolesOf(pessoa)).toEqual([]);
+    expect(await owner`select from "user" where email = ${email}`).toHaveLength(0);
+
+    // One line for each, and only ids in it.
+    const voided = await owner`select id from convites where arena_id = ${arena.id} and anulado_em is not null order by id`;
+    expect(voided).toHaveLength(3);
+    expect(await owner`select entidade_id as id from auditoria where acao = 'convite_anulado' and entidade = 'convites' and quem_id = ${manager.pessoa} order by entidade_id`).toEqual(voided);
+  });
+
+  it("leaves the invites that another manager made, also the one that took the place of theirs", async () => {
+    const leaving = await makePerson(arena, "gestor");
+    const theirs = await signedIn(leaving.email);
+    const [third, replaced] = [await makeRecord(arena, somePhone()), await makeRecord(arena, somePhone())];
+    await invite(replaced, "aluno", theirs);
+    const kept = [(await invite(third)).body.link, (await invite(replaced)).body.link].map(tokenIn);
+    expect((await remove(leaving.pessoa)).status).toBe(200);
+    expect([await see(kept[0]), await see(kept[1])]).toEqual([200, 200]);
+  });
+
+  it("is undone as a whole when the trail cannot be written", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const leaving = await makePerson(arena, "gestor");
+    const theirs = await signedIn(leaving.email);
+    const own = tokenIn((await invite(leaving.pessoa, "professor", theirs)).body.link);
+    const before = await trail();
+    const broken = { DB_APP: hyperdrive("nx_app", { "teste.falhar": "auditoria:INSERT" }) } as Partial<typeof env>;
+    expect((await page.call("DELETE /:arena/gestor/equipe/:pessoa_id", { params: params({ pessoa_id: leaving.pessoa }), env: broken })).status).toBe(500);
+    expect(await rolesOf(leaving.pessoa)).toEqual(["gestor"]);
+    expect(await see(own)).toBe(200);
+    expect(await trail()).toEqual(before);
   });
 
   it("voids only the invite of who was only invited: link and code stop, and the ones of others go on", async () => {

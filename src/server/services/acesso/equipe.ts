@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type * as z from "zod/mini";
 import { type AccessAnswer, type ArenaRole, type newManager, type personInvite, PROVISIONAL_HOURS, PROVISIONAL_LENGTH, refusals } from "@/contracts/acesso";
 import { tokenHash } from "../../auth/hash";
@@ -24,8 +24,9 @@ export const managersOf = async (tx: Tx): Promise<Manager[]> => [...(await tx.ex
 const isManager = and(eq(vinculos.papel, "gestor"), eq(vinculos.situacao, "ativo"));
 const isOpen = and(isNull(convites.aceito_em), isNull(convites.anulado_em));
 
-const record = (tx: Tx, arena_id: string, quem_id: string, acao: string, entidade: string, entidade_id: string) =>
-  tx.insert(auditoria).values({ arena_id, quem_id, acao, entidade, entidade_id });
+async function record(tx: Tx, arena_id: string, quem_id: string, acao: string, entidade: string, ...ids: string[]): Promise<void> {
+  if (ids.length > 0) await tx.insert(auditoria).values(ids.map((entidade_id) => ({ arena_id, quem_id, acao, entidade, entidade_id })));
+}
 
 /**
  * Whoever changes a manager holds every manager of the arena, and what the person has there, until the end. It has to be a
@@ -49,12 +50,28 @@ async function holdManagers(tx: Tx, contaId: string, pessoaId?: string): Promise
 }
 
 /** Says which ones it voided: someone may accept, or void, at this same moment. */
-const voidInvites = (tx: Tx, papel: ArenaRole, pessoaId?: string) =>
+const voidInvites = (tx: Tx, papel: ArenaRole, pessoaId: string) =>
   tx
     .update(convites)
     .set({ anulado_em: sql`now()` })
-    .where(and(eq(convites.papel, papel), isOpen, pessoaId ? eq(convites.pessoa_id, pessoaId) : undefined))
+    .where(and(eq(convites.papel, papel), isOpen, eq(convites.pessoa_id, pessoaId)))
     .returning({ id: convites.id });
+
+/**
+ * Every open link that whoever stops being a manager may have kept, and come back with (A-69): to be a manager, for
+ * themselves in any role, or made by them for anyone, whenever that was. Only the trail knows who made an invite.
+ */
+const voidWaysBack = (tx: Tx, pessoaId: string) => {
+  const madeByThem = tx
+    .select({ id: auditoria.entidade_id })
+    .from(auditoria)
+    .where(and(eq(auditoria.acao, "convite_gerado"), eq(auditoria.entidade, "convites"), eq(auditoria.quem_id, pessoaId)));
+  return tx
+    .update(convites)
+    .set({ anulado_em: sql`now()` })
+    .where(and(isOpen, or(eq(convites.papel, "gestor"), eq(convites.pessoa_id, pessoaId), inArray(convites.id, madeByThem))))
+    .returning({ id: convites.id });
+};
 
 async function findPerson(tx: Tx, id: string) {
   const [pessoa] = await tx
@@ -178,8 +195,8 @@ export async function inviteManager(
 }
 
 /**
- * Takes a manager away, never oneself, so one is always left. The open invites to be a manager go too, or whoever left
- * could come back with one. For who was only invited, it voids that invite.
+ * Takes a manager away, never oneself, so one is always left. The links they could come back with go too. For who was only
+ * invited, it voids that invite.
  */
 export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoaId: string): Promise<void> {
   const { eu, gestores } = await holdManagers(tx, contaId, pessoaId);
@@ -190,9 +207,11 @@ export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoa
     return;
   }
   if (pessoaId === eu) throw new Refusal(refusals.ultimo_gestor);
+  // Before the link changes: `aceitar_convite` holds an invite and then may wait for a link of this account that is changing.
+  const voided = await voidWaysBack(tx, pessoaId);
   await tx.update(vinculos).set({ situacao: "inativo" }).where(and(eq(vinculos.pessoa_id, pessoaId), isManager));
-  await voidInvites(tx, "gestor");
   await record(tx, arenaId, eu, "gestor_removido", "pessoas", pessoaId);
+  await record(tx, arenaId, eu, "convite_anulado", "convites", ...voided.map(({ id }) => id));
 }
 
 /** Who made that person a manager, for the notice about it. Null when it was Nexa. */
