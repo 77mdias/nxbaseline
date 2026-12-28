@@ -47,6 +47,14 @@ export function securityHeaders(csp: string): Record<string, string> {
   };
 }
 
+/** Staging stays out of search engines: pages, files, redirects and errors. */
+export function hideStaging(response: Response, ambiente?: string): Response {
+  if (ambiente !== "homologacao") return response;
+  const hidden = new Response(response.body, response);
+  hidden.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return hidden;
+}
+
 export function withSecurityHeaders(response: Response, csp: string): Response {
   const secured = new Response(response.body, response);
   for (const [name, value] of Object.entries(securityHeaders(csp))) secured.headers.set(name, value);

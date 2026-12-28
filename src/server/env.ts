@@ -20,6 +20,12 @@ export interface Env {
   APP_URL: string;
   /** The same, for the Nexa panel. */
   NEXA_URL: string;
+  /** Missing in development. */
+  AMBIENTE?: "homologacao" | "producao";
+  /** Only in staging: the addresses that may get e-mail, separated by commas. */
+  EMAIL_PERMITIDOS?: string;
+  /** Which published version this is. */
+  VERSAO?: WorkerVersionMetadata;
   /** Where development e-mails go. Only compose.yaml fills it in. */
   MAILPIT_URL?: string;
   /** Only the landing has the next two. */

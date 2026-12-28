@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { catalogViolations } from "./catalog";
+import { catalogViolations } from "../../db/catalog";
 import { sandbox } from "./connection";
 
 it("finds no broken rule in the real schema", async () => {
@@ -72,19 +72,33 @@ it("catches each broken rule", async () => {
       grant execute on function prova.listar_arenas() to nx_auth, nx_nexa;
       do $$ begin execute format('grant temporary on database %I to nx_nexa', current_database()); end $$;
       grant create on schema prova to nx_auth;
+      create function prova.arena_por_slug(text) returns bigint language sql security definer return 1;
+      create role grupo_de_prova;
+      alter role nx_nexa login;
+      grant grupo_de_prova to nx_app;
+      grant nx_nexa to nx_auth with admin option;
+      alter table prova.contatos owner to grupo_de_prova;
     `);
     expect(await catalogViolations(sql, "prova")).toEqual([
+      "arena_por_slug(text): sem search_path = pg_catalog, pg_temp",
       "arenas: nx_app tem acesso direto a tabela global",
       "arenas: nx_nexa tem acesso direto a tabela de arena",
       "caixa: chave estrangeira caixa_pessoa_id_fkey sem arena_id",
       "caixa: nx_app altera ou apaga em tabela só de inclusão",
+      "contatos: nx_app pode truncar, e truncate ignora a RLS",
+      "contatos: nx_app tem acesso direto a tabela global",
+      "contatos: pertence a nx_app",
       "contatos: sem arena_id e fora da lista de tabelas globais",
+      "dono do banco: sem BYPASSRLS",
       "lista: a visão lê com o dono e ignora a RLS",
       "listar_arenas(): nx_auth pode executar",
       "listar_arenas(): sem search_path = pg_catalog, pg_temp",
+      "nx_app: faz parte de outro papel",
       "nx_app: papel do app ignora a RLS",
+      "nx_auth: faz parte de outro papel",
       "nx_auth: pode criar no banco, nem que seja temporário",
       "nx_nexa: pode criar no banco, nem que seja temporário",
+      "nx_nexa: pode fazer login",
       "pessoas: tem arena_id sem RLS forçada",
       "quadras: a política aberta não confere a arena",
       "quadras: a política metade não confere a arena",
