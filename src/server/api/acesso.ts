@@ -32,7 +32,6 @@ import { changeEmail, prepareEmailCode } from "../services/acesso/email";
 import { enter, findArena, leave } from "../services/acesso/entrar";
 import { inviteManager, invitePerson, listTeam, makeProvisional, personOfInvite, promote, removeManager } from "../services/acesso/equipe";
 import { emailChanged, managerInvite } from "../services/acesso/mensagens";
-import { inTurn } from "../services/acesso/regras";
 import { passSecondFactor } from "../services/acesso/segundo-fator";
 import { recover, replaceProvisional, sendRecoveryCode } from "../services/acesso/senha";
 import { requireRole } from "./access";
@@ -188,7 +187,7 @@ acesso.post("/:arena/convites/:token", requireRole("publico"), limitByAddress, s
 
 /** In the arena of the path, as the role that only sees that arena. */
 const inArena = <T>(c: Context<ApiEnv>, arenaId: string, run: (tx: Tx) => Promise<T>, readOnly = false) =>
-  withDb(c.env.DB_APP, (db) => inTurn(() => withContext(db, { arenaId, contaId: c.var.sessao?.contaId, readOnly }, run)));
+  withDb(c.env.DB_APP, (db) => withContext(db, { arenaId, contaId: c.var.sessao?.contaId, readOnly }, run));
 
 const asking = (c: Context<ApiEnv>) => ({ arenaId: c.var.acesso.arenaId, contaId: c.var.sessao.contaId });
 
