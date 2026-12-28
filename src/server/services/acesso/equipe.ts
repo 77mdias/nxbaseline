@@ -61,15 +61,15 @@ const voidInvites = (tx: Tx, papel: ArenaRole, pessoaId: string) =>
  * Every open link that whoever stops being a manager may have kept, and come back with (A-69): to be a manager, for
  * themselves in any role, or made by them for anyone, whenever that was. Only the trail knows who made an invite.
  */
-const voidWaysBack = (tx: Tx, pessoaId: string) => {
+const voidWaysBack = (tx: Tx, pessoaIds: string[]) => {
   const madeByThem = tx
     .select({ id: auditoria.entidade_id })
     .from(auditoria)
-    .where(and(eq(auditoria.acao, "convite_gerado"), eq(auditoria.entidade, "convites"), eq(auditoria.quem_id, pessoaId)));
+    .where(and(eq(auditoria.acao, "convite_gerado"), eq(auditoria.entidade, "convites"), inArray(auditoria.quem_id, pessoaIds)));
   return tx
     .update(convites)
     .set({ anulado_em: sql`now()` })
-    .where(and(isOpen, or(eq(convites.papel, "gestor"), eq(convites.pessoa_id, pessoaId), inArray(convites.id, madeByThem))))
+    .where(and(isOpen, or(eq(convites.papel, "gestor"), inArray(convites.pessoa_id, pessoaIds), inArray(convites.id, madeByThem))))
     .returning({ id: convites.id });
 };
 
@@ -205,9 +205,28 @@ export async function inviteManager(
 type WithoutAccess = AccessAnswer<"DELETE /:arena/gestor/equipe/:pessoa_id">["sem_acesso"];
 
 /**
+ * Ends the access of whoever last got a temporary password from the one who leaves (A-73). A manager who loses access by it
+ * is like the one who leaves, because the same hands may have made passwords and invites in that name: so it goes on to
+ * what that manager made. `saindo` has all of them, once each.
+ */
+async function voidProvisionals(tx: Tx, pessoaId: string, gestores: string[]): Promise<{ saindo: string[]; semAcesso: WithoutAccess }> {
+  const saindo = [pessoaId];
+  const semAcesso = new Map<string, WithoutAccess[number]>();
+  // It grows while it runs.
+  for (const id of saindo) {
+    for (const person of await tx.execute<WithoutAccess[number]>(sql`select pessoa_id, nome, precisa from anular_provisorias_de(${id})`)) {
+      const { pessoa_id, precisa } = person;
+      // An invite gives back everything that another temporary password would.
+      if (semAcesso.get(pessoa_id)?.precisa !== "convite") semAcesso.set(pessoa_id, person);
+      if (precisa === "convite" && gestores.includes(pessoa_id) && !saindo.includes(pessoa_id)) saindo.push(pessoa_id);
+    }
+  }
+  return { saindo, semAcesso: [...semAcesso.values()] };
+}
+
+/**
  * Takes a manager away, never oneself, so one is always left. The links they could come back with go too, and so does the
- * access of whoever last got a temporary password from them (A-73), which is who it returns. For who was only invited, it
- * voids that invite.
+ * access of who could be in their hands, which is who it returns. For who was only invited, it voids that invite.
  */
 export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoaId: string): Promise<WithoutAccess> {
   const { eu, gestores } = await holdManagers(tx, contaId, pessoaId);
@@ -219,13 +238,13 @@ export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoa
   }
   if (pessoaId === eu) throw new Refusal(refusals.ultimo_gestor);
   // Before the invites: whoever accepts one with their own account holds the account, and then waits for the invite.
-  const semAcesso = await tx.execute<WithoutAccess[number]>(sql`select pessoa_id, nome, precisa from anular_provisorias_de(${pessoaId})`);
+  const { saindo, semAcesso } = await voidProvisionals(tx, pessoaId, gestores);
   // Before the link changes: `aceitar_convite` holds an invite and then may wait for a link of this account that is changing.
-  const voided = await voidWaysBack(tx, pessoaId);
+  const voided = await voidWaysBack(tx, saindo);
   await tx.update(vinculos).set({ situacao: "inativo" }).where(and(eq(vinculos.pessoa_id, pessoaId), isManager));
   await record(tx, arenaId, eu, "gestor_removido", "pessoas", pessoaId);
   await record(tx, arenaId, eu, "convite_anulado", "convites", ...voided.map(({ id }) => id));
-  return [...semAcesso];
+  return semAcesso;
 }
 
 /** Who made that person a manager, for the notice about it. Null when it was Nexa. */

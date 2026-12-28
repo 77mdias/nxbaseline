@@ -148,7 +148,7 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 - Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço (no IPv6, por rede `/64`), em 15 minutos, contados igual quando a conta não existe.
 - E-mail e mensagem de fila saem depois do commit, e uma falha neles não muda a resposta. Código, link e endereço nunca vão para a fila.
 - Mudar quem é gestor começa por `holdManagers`, que trava os vínculos num comando e os lê em outro (`src/server/services/acesso/equipe.ts`).
-- Retirar um gestor anula as provisórias que ele gerou nos últimos 7 dias, se foram a última de cada pessoa, e a resposta diz quem precisa de quê (`sem_acesso`). Conta sem e-mail confirmado perde a senha e as sessões, e pede outra provisória. Conta que confirmou e-mail depois perde só os vínculos daquela arena, e volta por convite. Quem pede a retirada nunca é atingido.
+- Retirar um gestor anula as provisórias que ele gerou nos últimos 7 dias, se foram a última de cada pessoa, e a resposta diz quem precisa de quê (`sem_acesso`). Conta sem e-mail confirmado perde a senha e as sessões, e pede outra provisória. Conta que confirmou e-mail depois perde só os vínculos daquela arena, e volta por convite. Se essa conta era de outro gestor, vale para ele o mesmo que para quem sai: caem também os convites e as provisórias que ele gerou. Quem pede a retirada nunca é atingido.
 - `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e inutiliza o segundo fator já ligado, que só o dono do banco apaga.
 
 ## Publicar a landing

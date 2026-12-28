@@ -362,6 +362,19 @@ const confirmEmail = async (from: Browser, senha_atual: string, email: string, s
   return from.call("PUT /eu/email", { body: { email, codigo: codeFor(email), senha } });
 };
 
+/** Someone else signs in with a temporary password that this manager made. */
+const takeOver = async (person: Person, by: Browser) => {
+  const from = await signedIn(person.telefone, arena.slug, String((await provisional(person.pessoa, by)).body.senha));
+  await replaceProvisional(from, OTHER_PASSWORD);
+  return from;
+};
+const becomeManager = async (from: Browser, { pessoa }: Person, by: Browser) => {
+  await confirmEmail(from, OTHER_PASSWORD, someone(), PASSWORD);
+  await promote(pessoa, PASSWORD, by);
+};
+const inviteSomeone = async (by: Browser) => tokenIn((await invite(await makeRecord(arena, somePhone()), "professor", by)).body.link);
+const needs = (body: Reply["body"]) => new Map((body.sem_acesso as { pessoa_id: string; precisa: string }[]).map(({ pessoa_id, precisa }) => [pessoa_id, precisa]));
+
 describe("a manager who leaves with a temporary password they made (A-73)", () => {
   let leaving: Person;
   let teacher: Person;
@@ -445,6 +458,71 @@ describe("a manager who leaves with a temporary password they made (A-73)", () =
     expect(await see(kept)).toBe(200);
     expect((await theirs.call("GET /eu")).status).toBe(200);
     expect(await trail()).toEqual(before);
+  });
+
+  describe("and who became a manager in the name of the other person", () => {
+    let theirInvite: string;
+    let pupil: Person;
+    let asPupil: Browser;
+    beforeEach(async () => {
+      await becomeManager(theirs, teacher, await signedIn(leaving.email));
+      pupil = await makePerson(arena, "aluno", "sem e-mail");
+      theirInvite = await inviteSomeone(theirs);
+      asPupil = await takeOver(pupil, theirs);
+    });
+
+    it("comes back neither by an invite nor by a temporary password made in that name", async () => {
+      expect(await rolesOf(teacher.pessoa)).toEqual(["gestor", "professor"]);
+      expect([await see(theirInvite), (await asPupil.call("GET /eu")).status]).toEqual([200, 200]);
+
+      const { body } = await remove(leaving.pessoa);
+      expect(body.sem_acesso).toHaveLength(2);
+      expect(needs(body)).toEqual(new Map([[teacher.pessoa, "convite"], [pupil.pessoa, "provisoria"]]));
+      expect(await rolesOf(teacher.pessoa)).toEqual([]);
+      expect(await see(theirInvite)).toBe(410);
+      expect((await asPupil.call("GET /eu")).status).toBe(401);
+      expect((await enter(browser(), pupil.telefone, OTHER_PASSWORD, arena.slug)).status).toBe(401);
+    });
+
+    it("nor by a second person that the first one made a manager", async () => {
+      const [second, last] = [await makePerson(arena, "professor", "sem e-mail"), await makePerson(arena, "aluno", "sem e-mail")];
+      const asSecond = await takeOver(second, theirs);
+      await becomeManager(asSecond, second, theirs);
+      const invited = await inviteSomeone(asSecond);
+      const asLast = await takeOver(last, asSecond);
+      expect(await rolesOf(second.pessoa)).toEqual(["gestor", "professor"]);
+
+      const { body } = await remove(leaving.pessoa);
+      expect(body.sem_acesso).toHaveLength(4);
+      expect(needs(body)).toEqual(new Map([[teacher.pessoa, "convite"], [second.pessoa, "convite"], [pupil.pessoa, "provisoria"], [last.pessoa, "provisoria"]]));
+      expect([await see(theirInvite), await see(invited)]).toEqual([410, 410]);
+      for (const open of [asPupil, asLast]) expect((await open.call("GET /eu")).status).toBe(401);
+      expect((await team()).body.gestores).toMatchObject([{ pessoa_id: manager.pessoa }]);
+    });
+
+    it("while what the other managers made stays good", async () => {
+      const other = await makePerson(arena, "gestor");
+      const from = await signedIn(other.email);
+      const kept = await inviteSomeone(from);
+      const untouched = await makePerson(arena, "aluno", "sem e-mail");
+      const asUntouched = await takeOver(untouched, from);
+
+      expect([...needs((await remove(leaving.pessoa)).body).keys()].toSorted()).toEqual([teacher.pessoa, pupil.pessoa].toSorted());
+      expect(await see(kept)).toBe(200);
+      expect((await asUntouched.call("GET /eu")).status).toBe(200);
+      expect((await team(from)).status).toBe(200);
+    });
+
+    it("and nothing is saved when it fails in what that person made", async () => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const before = await trail();
+      // Only the one without an e-mail loses a password, and that comes after the links of the first person.
+      const broken = { DB_APP: hyperdrive("nx_app", { "teste.falhar": "account:UPDATE" }) } as Partial<typeof env>;
+      expect((await page.call("DELETE /:arena/gestor/equipe/:pessoa_id", { params: params({ pessoa_id: leaving.pessoa }), env: broken })).status).toBe(500);
+      expect([await rolesOf(leaving.pessoa), await rolesOf(teacher.pessoa)]).toEqual([["gestor"], ["gestor", "professor"]]);
+      expect([await see(theirInvite), (await asPupil.call("GET /eu")).status]).toEqual([200, 200]);
+      expect(await trail()).toEqual(before);
+    });
   });
 
   it("changes nothing for them when only an invite is canceled", async () => {
