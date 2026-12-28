@@ -3,7 +3,7 @@ import { type AccessRoute, accessRoutes } from "@/contracts/acesso";
 import { api } from "@/server/api";
 import { listRoutes } from "@/server/api/access";
 import { makeArena } from "../db/fixtures";
-import { env, HOST } from "./client";
+import { env, HOST, nexaBrowser } from "./client";
 import { codeFor, mail, mailTo } from "./mail";
 import { browser } from "./client";
 import { type Arena, enter, makePerson, OTHER_PASSWORD, PASSWORD, type Person, sessionsOf, signedIn } from "./people";
@@ -23,7 +23,7 @@ const built = new Set(listRoutes(api).map(({ method, path }) => `${method} ${pat
 const writes = (Object.keys(accessRoutes) as AccessRoute[]).filter((route) => built.has(route) && !route.startsWith("GET"));
 
 describe("a write", () => {
-  it("covers the routes of access", () => expect(writes).toEqual(expect.arrayContaining(["POST /entrar", "POST /sair", "POST /senha/codigo", "POST /senha/nova", "POST /2fa", "POST /eu/email/codigo", "PUT /eu/email", "POST /:arena/convites/:token/codigo", "POST /:arena/convites/:token", "POST /:arena/gestor/pessoas/:id/convite", "POST /:arena/gestor/pessoas/:id/senha-provisoria", "POST /:arena/gestor/equipe", "DELETE /:arena/gestor/equipe/:pessoa_id"])));
+  it("covers the routes of access", () => expect(writes).toEqual(expect.arrayContaining(["POST /entrar", "POST /sair", "POST /senha/codigo", "POST /senha/nova", "POST /2fa", "POST /eu/email/codigo", "PUT /eu/email", "POST /:arena/convites/:token/codigo", "POST /:arena/convites/:token", "POST /:arena/gestor/pessoas/:id/convite", "POST /:arena/gestor/pessoas/:id/senha-provisoria", "POST /:arena/gestor/equipe", "DELETE /:arena/gestor/equipe/:pessoa_id", "POST /nexa/arenas", "PATCH /nexa/arenas/:id", "POST /nexa/contas/trocar-email"])));
 
   it.each(writes)("%s is refused from another project of the same domain and without origin, cookie or not", async (route) => {
     const page = await signedIn(person.email);
@@ -38,6 +38,15 @@ describe("a write", () => {
     expect(await sessionsOf(person.conta)).toHaveLength(1);
     expect((await page.call("GET /eu")).status).toBe(200);
     expect(mail).not.toHaveBeenCalled();
+  });
+});
+
+describe("a write at the panel of Nexa", () => {
+  it.each(writes)("%s is refused from the app, and from nowhere", async (route) => {
+    for (const origin of [HOST, "null", null]) {
+      const { status, body } = await nexaBrowser().call(route, { body: {}, origin, params: { arena: arena.slug } });
+      expect({ status, codigo: body.erro?.codigo }).toEqual({ status: 403, codigo: "sem_permissao" });
+    }
   });
 });
 

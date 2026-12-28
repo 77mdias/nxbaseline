@@ -14,7 +14,7 @@ pnpm install
 ./wt-run.sh --print   # mostra as portas deste worktree
 ```
 
-O app abre em `http://localhost:<APP_PORT>` e os e-mails enviados aparecem em `http://localhost:<MAIL_PORT>`. Cada worktree tem portas, contêineres e banco próprios. Para desligar: `./wt-run.sh --no-secrets -- docker compose down`.
+O app abre em `http://localhost:<APP_PORT>`, o painel da Nexa em `http://nexa.localhost:<APP_PORT>`, e os e-mails enviados aparecem em `http://localhost:<MAIL_PORT>`. Cada worktree tem portas, contêineres e banco próprios. Para desligar: `./wt-run.sh --no-secrets -- docker compose down`.
 
 As contas de exemplo, como `gestora@arena.example`, e as senhas delas estão em `db/seed/index.ts`. Banco criado antes de elas terem senha precisa ser refeito: `docker compose down -v`, pelo `wt-run.sh`, apaga o banco deste worktree.
 
@@ -49,6 +49,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
 | `src/server/auth` | Peças da entrada: senha, sessão, códigos e limite de tentativas. O Better Auth só grava, dentro da nossa transação, e nunca responde a um pedido |
 | `src/server/services/acesso` | O que cada rota de acesso faz, com os textos dos e-mails |
+| `src/server/services/nexa` | O que o painel da Nexa faz: arenas, convite do primeiro gestor e e-mail perdido |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
 | `src/lib/access.ts` | Quem está entrando. Toda página de painel começa com `enter(arena, papéis, página)`: sem sessão, leva a Entrar com o caminho de volta; sem o papel, 403 |
@@ -90,7 +91,7 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - O `nx_app` só cria vínculo para quem já tem um ativo naquela arena, com a mesma conta. Gente nova entra por `aceitar_convite`.
 - Para tirar todos os acessos de alguém, trave os vínculos (`select … for update`) e altere em outro comando. Um `update` sozinho espera a promoção que outro gestor fez ao mesmo tempo, mas não enxerga o papel novo.
 - O banco preenche `convites.expira_em` com 7 dias e recusa mais que isso. Não calcule o prazo no Worker: o relógio dele não é o do banco.
-- Conta da Nexa só é marcada pelo dono do banco, com `pnpm db:nexa-account`. Ele pergunta o e-mail sem mostrar o que você digita. A pessoa cria a senha em Recuperar senha.
+- Conta da Nexa só é marcada pelo dono do banco, com `pnpm db:nexa-account`. Ele pergunta o e-mail sem mostrar o que você digita. A pessoa cria a senha em Recuperar senha, no endereço da Nexa.
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define, com `pnpm db:role-passwords`.
@@ -126,6 +127,10 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 
 ## Entrada e sessão
 
+- **App e painel da Nexa são o mesmo Worker em dois endereços**, `APP_URL` e `NEXA_URL`, comparados por igualdade (`src/server/address.ts`). Outro endereço, ou variável faltando, recebe 404; só `/api/vivo` e `/api/saude` respondem em qualquer um. `/nexa/…` só existe no painel. Entrar, sair, senha, segundo fator e `/eu` existem nos dois. Todo o resto só existe no app, então rota nova já nasce do lado certo.
+- No painel só vale conta da Nexa, com segundo fator, e no app só conta que não é. Isso é conferido ao entrar, ao recuperar a senha e a cada pedido com sessão. No endereço errado, a resposta é a de senha errada.
+- Link de mensagem usa `inviteLink`, que parte de `APP_URL`, nunca do endereço do pedido.
+- O painel só alcança as arenas pelas funções do `nx_nexa`, dentro de `asNexa` (`src/server/services/nexa`).
 - `requireRole(...)` lê do banco, a cada pedido, a sessão, a conta e os vínculos ativos. A arena é sempre a do caminho, e chega à rota em `c.var.acesso`; quem pediu, em `c.var.sessao`.
 - A sessão dura 30 dias (12 horas na conta da Nexa) e não se renova com o uso. As rotas de gestor pedem uma entrada nos últimos 7 dias.
 - Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
@@ -205,7 +210,7 @@ O CI recusa:
 
 **Este repositório é público.** Não entram aqui, nem em issue, PR ou log: senha, token, chave, string de conexão, dado de cliente ou de pessoa real. Exemplos usam nomes inventados, como "Arena Exemplo". Segredos vêm do gerenciador de segredos na hora de rodar; o `.env.example` tem só os nomes.
 
-- **Escrita só da própria origem.** Todo `POST`, `PUT`, `PATCH` e `DELETE` na API exige `Origin` igual ao endereço do app; só os webhooks ficam de fora, porque não usam cookie e têm token próprio. As telas só aceitam leitura.
+- **Escrita só da própria origem.** Todo `POST`, `PUT`, `PATCH` e `DELETE` na API exige `Origin` igual ao endereço do pedido, que é o do app ou o do painel da Nexa; só os webhooks ficam de fora, porque não usam cookie e têm token próprio. As telas só aceitam leitura.
 - **Política de conteúdo fechada.** Script só do próprio endereço, com um nonce novo por pedido ou, na landing, o hash de cada script embutido. Sem script de terceiro, `eval`, `<script>` escrito à mão ou atributo `style` no HTML do servidor.
 - **Log por lista de campos permitidos** (`src/server/log.ts`): nunca corpo de pedido, nome, contato ou documento.
 

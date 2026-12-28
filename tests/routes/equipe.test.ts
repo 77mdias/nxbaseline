@@ -151,6 +151,25 @@ describe("making someone a manager", () => {
   });
 });
 
+describe("a manager who left and came back with another account", () => {
+  it("manages with the account of today, and the one from before opens nothing", async () => {
+    const leaving = await makePerson(arena, "gestor");
+    expect((await remove(leaving.pessoa)).status).toBe(200);
+    const token = tokenIn((await invite(leaving.pessoa)).body.link);
+    const email = someone();
+    const now = browser();
+    await ask(now, token, { email });
+    expect((await accept(now, token, { como: "email", email, codigo: codeFor(email), senha: PASSWORD, termos: true })).status).toBe(200);
+
+    expect((await promote(leaving.pessoa)).status).toBe(200);
+    expect(await rolesOf(leaving.pessoa)).toEqual(["aluno", "gestor"]);
+    expect((await team(now)).status).toBe(200);
+    const before = await signedIn(leaving.email);
+    expect((await team(before)).status).toBe(403);
+    expect((await before.call("GET /eu/vinculos")).body).toEqual({ vinculos: [] });
+  });
+});
+
 /** No message, no other invite, and the last link that went out still opens. */
 async function expectBlocked({ status, body, headers }: Reply, last: string, sent: number) {
   expect({ status, erro: body.erro }).toEqual({ status: 429, erro: refusals.tentativas });

@@ -6,7 +6,7 @@ import { asApp } from "../db/connection";
 import { makeArena, only, owner } from "../db/fixtures";
 import { browser } from "./client";
 import { codeFor, mailTo, otherThan } from "./mail";
-import { type Arena, emailOf, enter, makePerson, OTHER_PASSWORD, PASSWORD, PASSWORD_HASH, type Person, sessionsOf, signedIn } from "./people";
+import { type Arena, emailOf, enter, makeNexa, makePerson, nexaSignedIn, OTHER_PASSWORD, PASSWORD, PASSWORD_HASH, type Person, sessionsOf, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -93,6 +93,18 @@ describe("changing the e-mail", () => {
     expect((await save(code, page, email, PASSWORD)).body.erro).toEqual(refusals.senha_repetida);
     expect((await save(code, page, email, email)).body.erro).toEqual(refusals.senha_comum);
     expect((await save(code)).status).toBe(200);
+  });
+
+  it("of a Nexa account tells the old address, in words that are for Nexa", async () => {
+    const nexa = await makeNexa();
+    const { page: panel } = await nexaSignedIn(nexa);
+    expect((await ask(PASSWORD, panel)).status).toBe(200);
+    expect((await save(codeFor(email), panel)).status).toBe(200);
+    // It stays in, at the panel, with the session the change opened.
+    expect((await panel.call("GET /nexa/arenas")).status).toBe(200);
+    const notice = mailTo(nexa.email).at(-1);
+    expect(notice).toMatchObject({ subject: "Mudança na sua conta da Nexa", text: expect.stringContaining("O e-mail e a senha") });
+    expect(notice?.text).not.toContain(email);
   });
 
   it("refuses the same e-mail", async () => {

@@ -11,7 +11,7 @@ import { type Db, type Tx, withContext } from "../../db";
 import { session } from "../../db/schema";
 import type { Env } from "../../env";
 import { NO_SESSION, Refusal } from "../../refusal";
-import { lockAccount, record } from "./conta";
+import { lockAccount, realEmail, record } from "./conta";
 
 type Answer = AccessAnswer<"POST /2fa">;
 type Api = ReturnType<typeof authIn>["api"];
@@ -43,14 +43,18 @@ async function asSignedIn<T>(tx: Tx, env: Env, contaId: string, run: (api: Api, 
   }
 }
 
-/** `token` is what the person got after the right password. It is good for all the steps, until the session opens. */
+/**
+ * `token` is what the person got after the right password. It is good for all the steps, until the session opens. `ligado` is
+ * who has to be told that the second factor is now on, after it is saved.
+ */
 export async function passSecondFactor(
   db: Db,
   env: Env,
   token: string | undefined,
   pedido: z.output<typeof secondFactor>,
   ip: string,
-): Promise<{ resposta: Answer; sessao?: OpenSession }> {
+  nexa: boolean,
+): Promise<{ resposta: Answer; sessao?: OpenSession; ligado?: string | null }> {
   const mark = ["segundo_fator", token ?? ""] as const;
   const contaId = token ? await withContext(db, { readOnly: true }, (tx) => findMark(tx, env, mark)) : null;
   if (!contaId) throw new Refusal(NO_SESSION);
@@ -58,7 +62,7 @@ export async function passSecondFactor(
   return guarded(db, env, { parts: [pedido.acao === "ligar" ? "senha" : "segundo_fator", contaId] }, ip, () =>
     withContext(db, { contaId }, async (tx) => {
       const conta = await lockAccount(tx, contaId);
-      if (!(await findMark(tx, env, mark))) throw new Refusal(NO_SESSION);
+      if (conta.nexa !== nexa || !(await findMark(tx, env, mark))) throw new Refusal(NO_SESSION);
 
       if (pedido.acao === "ligar") {
         // Whoever only has the password must not put another phone in the place of the one that is there.
@@ -83,7 +87,7 @@ export async function passSecondFactor(
       await dropMark(tx, env, mark);
       const sessao = await openSession(tx, env, contaId, { ip: ip || null, nexa: true });
       await record(tx, contaId, ip || null, "entrada");
-      return { resposta: { passo: "pronto", vinculos: [], provisoria_gerada_em: null }, sessao };
+      return { resposta: { passo: "pronto", vinculos: [], provisoria_gerada_em: null }, sessao, ligado: conta.segundoFator ? null : realEmail(conta) };
     }),
   );
 }

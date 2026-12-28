@@ -17,6 +17,9 @@ import { inviteCode, inviteToKnownEmail, type Message } from "./mensagens";
 import { refusing } from "./regras";
 import { TERMS_VERSION } from "./termos";
 
+/** Where the screen of the app opens it, also when Nexa makes the invite: never the address of the request. */
+export const inviteLink = ({ APP_URL }: Env, slug: string, token: string): string => `${APP_URL}/${slug}/convite/${token}`;
+
 /** An invite that is still good, with the arena it is from. */
 export type Invite = { hash: string; arena: { id: string; slug: string; nome: string }; papel: ArenaRole; telefone: string | null };
 

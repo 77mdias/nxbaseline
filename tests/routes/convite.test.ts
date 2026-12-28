@@ -8,7 +8,7 @@ import { asAuth } from "../db/connection";
 import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env } from "./client";
 import { codeFor, mailTo, otherThan } from "./mail";
-import { type Arena, emailOf, enter, makeNexa, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, sessionsOf, setPassword, signedIn } from "./people";
+import { type Arena, copyOf, emailOf, enter, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, sessionsOf, setPassword, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -312,14 +312,10 @@ describe("an account that already existed", () => {
 
   it("of Nexa stays out of every arena, with nothing changed", async () => {
     const nexa = await makeNexa();
-    await owner`update "user" set "twoFactorEnabled" = true where id = ${nexa.conta}`;
-    const page = browser();
-    const { token: open } = await asAuth({}, async (tx) => (await import("@/server/auth/session")).openSession(tx, env, nexa.conta, { nexa: true }));
-    const { generateSignedCookie } = await import("hono/cookie");
-    const cookie = await generateSignedCookie("nx_sessao", open, env.BETTER_AUTH_SECRET, { prefix: "host" });
-    page.jar.set("__Host-nx_sessao", cookie.split(";")[0]?.split("=").slice(1).join("=") ?? "");
-    await ask({}, page);
-    expect((await accept(withAccount(codeFor(nexa.email)), page)).body.erro).toEqual(refusals.convite);
+    const page = copyOf((await nexaSignedIn(nexa)).page, browser());
+    // Its session is not one here, so there is nobody to send a code to.
+    expect((await ask({}, page)).status).toBe(400);
+    expect((await accept(withAccount("000000"), page)).status).toBe(401);
     expect(await sessionsOf(nexa.conta)).toHaveLength(1);
     expect(await links()).toHaveLength(0);
   });

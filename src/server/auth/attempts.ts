@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { ATTEMPTS_WINDOW_MINUTES, refusals } from "@/contracts/acesso";
-import type { Db } from "../db";
+import type { Db, Tx } from "../db";
 import { tentativas_login } from "../db/schema";
 import type { Env } from "../env";
 import { Refusal } from "../refusal";
@@ -39,7 +39,7 @@ export function networkOf(ip: string): string {
 }
 
 /** Counts one on each, or on none when one of them is full. In the order given, so two requests never wait for each other. */
-async function count(db: Db, env: Env, counters: readonly Counter[]): Promise<void> {
+async function count(db: Db | Tx, env: Env, counters: readonly Counter[]): Promise<void> {
   await db.transaction(async (tx) => {
     for (const { parts, max, sliding = false } of counters) {
       const [row] = await tx
@@ -65,7 +65,7 @@ async function count(db: Db, env: Env, counters: readonly Counter[]): Promise<vo
 }
 
 /** Until every counter that is full opens again. */
-async function secondsLeft(db: Db, env: Env, counters: readonly Counter[]): Promise<number> {
+async function secondsLeft(db: Db | Tx, env: Env, counters: readonly Counter[]): Promise<number> {
   let longest = 1;
   for (const { parts, max } of counters) {
     const [row] = await db
@@ -117,7 +117,7 @@ export async function guarded<T>(
   }
 }
 
-/** Every message that is asked for counts, so nobody can fill the inbox of someone else. */
-export function countMessage(db: Db, env: Env, targets: readonly (readonly string[])[], ip: string): Promise<void> {
+/** Every message that is asked for counts, so nobody can fill the inbox of someone else. In a transaction, only if it is saved. */
+export function countMessage(db: Db | Tx, env: Env, targets: readonly (readonly string[])[], ip: string): Promise<void> {
   return count(db, env, [...targets.map((parts) => ({ parts: ["envio", ...parts], max: PER_TARGET })), { parts: ["envio_ip", networkOf(ip)], max: PER_ADDRESS }]);
 }

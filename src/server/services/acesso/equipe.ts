@@ -170,6 +170,14 @@ export async function inviteManager(
   { nome, email }: Extract<NewManager, { acao: "convidar" }>,
 ): Promise<{ arena: string; token: string }> {
   const { eu } = await holdManagers(tx, contaId);
+  // The open invite before the person, the order of `aceitar_convite` (A-74): the other way round, each would wait for the
+  // other. A command of its own, so that what comes after sees who came in meanwhile.
+  await tx
+    .select({ id: convites.id })
+    .from(convites)
+    .where(and(eq(convites.papel, "gestor"), isOpen, inArray(convites.pessoa_id, tx.select({ id: pessoas.id }).from(pessoas).where(eq(pessoas.email_contato, email)))))
+    .orderBy(convites.id)
+    .for("update");
   if ((await managersOf(tx)).some((manager) => manager.email === email)) throw new Refusal(refusals.ja_tem_acesso);
   // Invited before and never came in: the same record goes on, with the name as it was typed now.
   const [again] = await tx

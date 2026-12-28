@@ -5,8 +5,8 @@ import type { ApiEnv } from "@/server/env";
 import { asApp } from "../db/connection";
 import { makeArena, makeLink, makePerson as makeRecord, owner } from "../db/fixtures";
 import { vinculos } from "@/server/db/schema";
-import { type Browser, env, HOST } from "./client";
-import { ageSessions, type Arena, makeNexa, makePerson, type Person, signedIn } from "./people";
+import { type Browser, env, HOST, NEXA_HOST, nexaBrowser } from "./client";
+import { ageSessions, type Arena, copyOf, enter, makeNexa, makePerson, PASSWORD, type Person, signedIn } from "./people";
 
 /** The check every route of an arena goes through, on routes made only for this test. */
 const app = new Hono<ApiEnv>();
@@ -17,9 +17,9 @@ open("/:arena/gestor", "gestor");
 open("/:arena/aluno", "aluno");
 open("/:arena/quadra", "gestor", "professor");
 
-async function visit(page: Browser, path: string) {
+async function visit(page: Browser, path: string, host = HOST) {
   const headers = { Cookie: [...page.jar].map(([name, value]) => `${name}=${value}`).join("; ") };
-  const response = await app.request(HOST + path, { headers }, env);
+  const response = await app.request(host + path, { headers }, env);
   const body = (await response.json()) as { papel?: string; arenaId?: string; erro?: { codigo: string } };
   return body.erro?.codigo ?? body;
 }
@@ -104,9 +104,9 @@ describe("the routes of a manager", () => {
 
 describe("the panel of Nexa", () => {
   it("does not open with the password alone, nor to anyone from an arena", async () => {
-    const nexa = await makeNexa();
-    const manager = await makePerson(arena, "gestor");
-    expect(await visit(await signedIn(nexa.email), "/nexa")).toBe("sem_sessao");
-    expect(await visit(await signedIn(manager.email), "/nexa")).toBe("sem_permissao");
+    const page = nexaBrowser();
+    expect((await enter(page, (await makeNexa()).email, PASSWORD)).status).toBe(200);
+    const manager = await signedIn((await makePerson(arena, "gestor")).email);
+    for (const visitor of [page, copyOf(manager, nexaBrowser())]) expect(await visit(visitor, "/nexa", NEXA_HOST)).toBe("sem_sessao");
   });
 });

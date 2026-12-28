@@ -1,11 +1,14 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refusals } from "@/contracts/acesso";
 import { createCode } from "@/server/auth/codes";
 import { asAuth, hyperdrive } from "../db/connection";
 import { hashOf, makeArena, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env, type Reply } from "./client";
-import { type Arena, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
+import { mailTo } from "./mail";
+import { type Arena, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
+
+vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
 /*
  * Two managers at the same moment, each with a connection, by the routes (A-51). The first request stops right before it
@@ -153,6 +156,106 @@ describe("voiding the invite of a manager while the person accepts it", () => {
     expect(await outcome()).toEqual({ aceito: false, anulado: true });
     expect(await rolesOf(pessoa)).toEqual([]);
     expect(await owner`select from "user" where email = ${email}`).toHaveLength(0);
+  });
+});
+
+const waiting = async () => (await owner`select from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`).length;
+
+/** Both reach for what the owner holds, `one` ahead of `two`, and go on in that order. */
+async function inLineFor<A, B>(pessoa: string, one: () => Promise<A>, two: () => Promise<B>): Promise<[A, B]> {
+  let answers: [Promise<A>, Promise<B>] | undefined;
+  await owner.begin(async (tx) => {
+    await tx`select from pessoas where id = ${pessoa} for update`;
+    const ahead = one();
+    await expect.poll(waiting, { timeout: 20_000 }).toBe(1);
+    answers = [ahead, two()];
+    await expect.poll(waiting, { timeout: 20_000 }).toBe(2);
+  });
+  return Promise.all(answers as [Promise<A>, Promise<B>]);
+}
+
+const invites = async () => {
+  const rows = await owner`select aceito_em is not null as aceito, anulado_em is not null as anulado from convites where arena_id = ${arena.id}`;
+  return rows.map(({ aceito, anulado }) => (aceito ? "aceito" : anulado ? "anulado" : "aberto")).toSorted();
+};
+
+describe("inviting the same manager again while the person accepts (A-74)", () => {
+  let email: string;
+  let pessoa: string;
+  let token: string;
+  let codigo: string;
+  beforeEach(async () => {
+    email = `${randomUUID()}@exemplo.example`;
+    pessoa = await makeRecord(arena);
+    await owner`update pessoas set email_contato = ${email} where id = ${pessoa}`;
+    token = await makeToken(arena, pessoa, "gestor");
+    codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+  });
+  const again = () =>
+    page(0).call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "convidar", nome: "Nome Corrigido", email, maior_de_18: true, senha: PASSWORD } });
+
+  it("accepted first: whoever invites waits, and hears that the person already has this access", async () => {
+    const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), again);
+    expect(accepted.status).toBe(200);
+    expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_tem_acesso } });
+    expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+    expect(await invites()).toEqual(["aceito"]);
+  });
+
+  it("invited first: the link from before no longer opens, and the new one is good", async () => {
+    const [invited, accepted] = await inLineFor(pessoa, again, () => accept(token, email, codigo));
+    expect([invited.status, accepted.status]).toEqual([200, 410]);
+    expect(await rolesOf(pessoa)).toEqual([]);
+    expect(await invites()).toEqual(["aberto", "anulado"]);
+    expect(await owner`select nome from pessoas where id = ${pessoa}`).toEqual([{ nome: "Nome Corrigido" }]);
+  });
+});
+
+/** Whether the link in the message to that address still opens. */
+const opens = async (email: string) => {
+  const token = /\/convite\/([\w-]+)$/m.exec(mailTo(email)[0]?.text ?? "")?.[1] ?? "";
+  return (await browser().call("GET /:arena/convites/:token", { params: { arena: arena.slug, token } })).status;
+};
+
+describe("the first manager, invited again by Nexa", () => {
+  let panel: Browser;
+  let pessoa: string;
+  let token: string;
+  beforeEach(async () => {
+    ({ page: panel } = await nexaSignedIn(await makeNexa()));
+    arena = await makeArena();
+    pessoa = await makeRecord(arena);
+    token = await makeToken(arena, pessoa, "gestor");
+  });
+  const again = (email: string, more = {}) => panel.call("PATCH /nexa/arenas/:id", { params: { id: arena.id }, body: { gestor: { nome: "Pessoa Convidada", email } }, env: more });
+
+  it("twice at the same moment: only the last link opens", async () => {
+    const [one, two] = [`${randomUUID()}@exemplo.example`, `${randomUUID()}@exemplo.example`];
+    const answers = await inOrder((slow) => again(one, slow), () => again(two));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+    expect([await opens(one), await opens(two)]).toEqual([410, 200]);
+  });
+
+  describe("at the moment the person accepts the one from before (A-74)", () => {
+    const email = `${randomUUID()}@exemplo.example`;
+    let codigo: string;
+    beforeEach(async () => {
+      codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+    });
+
+    it("invited first: the link from before no longer opens, and the new one is good", async () => {
+      const [invited, accepted] = await inLineFor(pessoa, () => again(email), () => accept(token, email, codigo));
+      expect([invited.status, accepted.status]).toEqual([200, 410]);
+      expect(await rolesOf(pessoa)).toEqual([]);
+      expect(await opens(email)).toBe(200);
+    });
+
+    it("accepted first: they come in, and Nexa hears that the arena has had a manager", async () => {
+      const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), () => again(email));
+      expect(accepted.status).toBe(200);
+      expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_teve_gestor } });
+      expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+    });
   });
 });
 

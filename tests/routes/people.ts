@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import type { ArenaRole } from "@/contracts/acesso";
 import { hashPassword } from "@/server/auth/password";
 import { hashOf, makeAccount, makeArena, makeMember, only, owner, somePhone } from "../db/fixtures";
-import { type Browser, browser } from "./client";
+import { type Browser, browser, nexaBrowser } from "./client";
 
 export type Arena = Awaited<ReturnType<typeof makeArena>>;
 export type Person = { conta: string; pessoa: string; email: string; telefone: string };
@@ -41,6 +41,37 @@ export async function signedIn(login: string, arena?: string, senha = PASSWORD):
   const { status, body } = await enter(page, login, senha, arena);
   if (status !== 200) throw new Error(`could not sign in: ${JSON.stringify(body)}`);
   return page;
+}
+
+const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** What an authenticator app shows (RFC 6238), from the key in the QR code. `step` is 1 for the next code. */
+export function appCode(uri: string, step = 0): string {
+  const secret = new URL(uri).searchParams.get("secret") ?? "";
+  const bits = [...secret.replace(/=+$/, "")].map((letter) => BASE32.indexOf(letter).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + step));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = (mac.at(-1) ?? 0) & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/** A browser at the panel, where that account has just turned its second factor on. */
+export async function nexaSignedIn(nexa: { email: string }) {
+  const page = nexaBrowser();
+  await enter(page, nexa.email, PASSWORD);
+  const { body } = await page.call("POST /2fa", { body: { acao: "ligar", senha: PASSWORD } });
+  const { uri, codigos_reserva: reserves } = body as unknown as { uri: string; codigos_reserva: string[] };
+  const { status } = await page.call("POST /2fa", { body: { acao: "confirmar", codigo: appCode(uri) } });
+  if (status !== 200) throw new Error("the second factor was refused");
+  return { page, uri, reserves };
+}
+
+/** `to` with the same cookies as `from`, as if someone had copied them. */
+export function copyOf(from: Browser, to: Browser): Browser {
+  for (const [name, value] of from.jar) to.jar.set(name, value);
+  return to;
 }
 
 export const sessionsOf = (conta: string) => owner<{ token: string; expiresAt: Date }[]>`select token, "expiresAt" from session where "userId" = ${conta}`;

@@ -11,6 +11,7 @@ import { jogos } from "./jogos";
 import { kpis } from "./kpis";
 import { matriculas } from "./matriculas";
 import { nexa } from "./nexa";
+import { refuseOtherAddress } from "./origin";
 import { publico } from "./publico";
 import { recebimento } from "./recebimento";
 import { repasses } from "./repasses";
@@ -50,4 +51,6 @@ const modules = [
 export const api = createApi();
 
 api.route("/api", saude);
+// After the two of health, which answer at any address.
+api.use(refuseOtherAddress);
 for (const routes of modules) api.route("/api/v1", routes);
