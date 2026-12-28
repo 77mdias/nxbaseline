@@ -167,10 +167,11 @@
     .tournament .photo { position: relative; margin-inline: calc(var(--layout-edge) * -1); padding: clamp(84px, 8vw, 140px) var(--layout-edge) clamp(180px, 20vw, 400px); }
     .tournament .photo > * { position: relative; z-index: 1; }
     .tournament .photo > .frame { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
-    .tournament .frame img { width: 112%; max-width: none; }
+    .tournament .frame img { width: 112%; max-width: none; min-height: 100%; object-fit: cover; object-position: 0 0; }
     .tournament .photo::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; background: linear-gradient(#0f2a2e00, #0f2a2e); }
     .tournament .photo::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, #0f2a2e99, #0f2a2e00 45%); }
-    .tournament .lede { max-width: 25ch; color: var(--color-bg); }
+    /* Ends 12 px before the pole, which stands at 36% of the photo or further. */
+    .tournament .lede { max-width: min(25ch, 36% - .28 * var(--layout-edge) - 12px); color: var(--color-bg); }
     .tournament .photo > .ai-image { position: absolute; bottom: clamp(100px, 8vw, 150px); }
     .ribbon { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; margin: clamp(-90px, -6vw, -48px) calc(var(--layout-edge) * -1 - 20px) 0; padding: 14px calc(var(--layout-edge) + 20px); transform: rotate(-2.4deg); background: var(--color-accent); color: var(--color-night); }
     .ribbon b { font: 800 clamp(30px, 3.6vw, 62px)/1 var(--font-display); font-stretch: 68%; }
@@ -320,11 +321,6 @@
     }
   }
 
-  /* Here the pole of the photo would cross the text. */
-  @media (min-width: 641px) and (max-width: 1279px) {
-    .sales .tournament .lede { max-width: 21ch; }
-  }
-
   @media (max-width: 640px) {
     .sales {
       .band { padding-block: 72px 52px; }
@@ -366,7 +362,7 @@
       .card-blocked { width: 94%; min-height: 230px; margin-left: 6%; }
 
       .tournament .photo { padding: 76px var(--layout-edge) 330px; }
-      .tournament .frame img { position: absolute; bottom: 0; left: 42%; width: auto; height: 340px; transform: translateX(-42%); }
+      .tournament .frame img { position: absolute; bottom: 0; left: 42%; width: auto; height: 340px; min-height: 0; transform: translateX(-42%); }
       .tournament .photo::before { inset: auto 0 0; height: 340px; background: linear-gradient(var(--color-night), #0f2a2e00 45%); }
       .tournament .lede { max-width: none; }
 

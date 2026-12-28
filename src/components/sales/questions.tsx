@@ -9,7 +9,7 @@ const QUESTIONS = [
   {
     question: "O dinheiro passa por vocês?",
     answer:
-      "Não. Vai cair na conta Asaas da sua arena. Mesmo se a sua mensalidade com a gente atrasar, o aluno vai continuar pagando, e o dinheiro continua seu.",
+      "Não. Vai cair na conta Asaas da sua arena. Se a sua mensalidade com a gente atrasar, o aluno vai continuar pagando por até 60 dias. Depois disso, encerramos o acesso. O dinheiro é sempre seu.",
   },
   {
     question: "Meu aluno precisa instalar alguma coisa?",

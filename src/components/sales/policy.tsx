@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { EMAIL } from "./links";
 
-/** The approved text of version landing-2026-12-v1, word for word. Any change to it needs a new version. */
+/** The approved text of version landing-2026-12-v2, word for word. Any change to it needs a new version. */
 export const POLICY: { id: string; title: string; body: ReactNode }[] = [
   {
     id: "responsavel",
@@ -25,15 +25,18 @@ export const POLICY: { id: string; title: string; body: ReactNode }[] = [
       <>
         <p>
           Seu nome, o nome da arena, a cidade, o estado, a quantidade de quadras e um contato, que pode ser WhatsApp ou
-          e-mail.
+          e-mail. Se você preferir escrever direto para o nosso e-mail, valem as mesmas regras.
         </p>
         <p>
           Usamos esses dados só para responder ao seu pedido e conversar sobre a entrada da sua arena no NxBaseline. Não
-          mandamos propaganda, não vendemos os dados e não criamos perfil seu.
+          mandamos propaganda, não vendemos os dados e não criamos perfil seu. Se você chegou por um link de
+          divulgação nosso, o nome da divulgação, como "instagram", vai junto com o pedido, só para sabermos qual
+          divulgação funciona.
         </p>
         <p>
           A base legal é o atendimento a um pedido seu, antes de um possível contrato (LGPD, art. 7º, V). Sem um contato,
-          não temos como responder.
+          não temos como responder. Para o nome da divulgação, a base é o nosso interesse legítimo em saber de onde vêm os
+          pedidos (art. 7º, IX), e você pode pedir para não usarmos.
         </p>
         <p>O formulário é para quem cuida de uma arena e tem 18 anos ou mais. Não envie dados de alunos.</p>
       </>

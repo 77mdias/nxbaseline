@@ -23,7 +23,7 @@ export default function PrivacyPage() {
       <main className="policy">
         <div className="title">
           <h1 className="ds-text-display">Política de Privacidade</h1>
-          <p className="mt-5">{`Versão landing-2026-12-v1, vigente desde ${EFFECTIVE_DATE}.`}</p>
+          <p className="mt-5">{`Versão landing-2026-12-v2, vigente desde ${EFFECTIVE_DATE}.`}</p>
           <p className="ds-text-lede">
             Esta página explica o que acontece com os dados que você envia no formulário do NxBaseline. O sistema ainda está
             em construção e terá a própria política quando abrir.

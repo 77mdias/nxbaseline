@@ -18,7 +18,8 @@ export function Tournament() {
           <em>do link à final.</em>
         </h2>
         <p className="ds-text-lede lede">
-          Você vai criar as categorias e mandar um link. A dupla vai se inscrever e pagar sem precisar de conta.
+          Você vai criar as categorias e mandar um link. Em torneio aberto, a dupla vai se inscrever e pagar sem precisar de
+          conta.
         </p>
         <AiImageNote />
       </div>

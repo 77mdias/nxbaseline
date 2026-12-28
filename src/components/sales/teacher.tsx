@@ -46,7 +46,9 @@ export function Teacher() {
           </p>
         </div>
         <div>
-          <h3 className="ds-text-h-card mb-3">Fechamento do Caio, comissão de 40%</h3>
+          <h3 className="ds-text-h-card mb-3">
+            Fechamento do Caio, comissão de 40% <ExampleTag />
+          </h3>
           <ul className="closing">
             <li>
               <span>
