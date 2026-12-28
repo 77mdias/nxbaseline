@@ -16,8 +16,13 @@ services:
       # The same roles as in production, so the isolation between arenas works here too. `pnpm db:seed` sets the passwords.
       CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: postgres://nx_app:nx_app@db:5432/nxbaseline?sslmode=disable
       CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: postgres://nx_auth:nx_auth@db:5432/nxbaseline?sslmode=disable
+      # Made up, like the passwords: they protect nothing.
+      BETTER_AUTH_SECRET: segredo-de-brincadeira-que-nao-protege-nada
+      CHAVE_HASH_V1: chave-de-brincadeira-que-nao-protege-nada
+      MAILPIT_URL: http://mail:8025
     depends_on:
       db: { condition: service_healthy }
+      mail: { condition: service_started }
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     develop:

@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer } from "./server";
 
@@ -12,6 +12,8 @@ beforeAll(async () => {
   server = startServer("vite", ["preview", "--bypass-lock", "--host", "127.0.0.1"], {
     CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: database,
     CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: database,
+    BETTER_AUTH_SECRET: "segredo-de-brincadeira-que-nao-protege-nada",
+    CHAVE_HASH_V1: "chave-de-brincadeira-que-nao-protege-nada",
   });
   origin = await server.printed(/Local:\s+(http:\/\/127\.0\.0\.1:\d+)/, "the preview server", 60);
 }, 65_000);
@@ -104,6 +106,12 @@ it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => 
   const missing = await fetch(`${origin}/fonts/nao-existe.woff2`);
   expect(missing.status).toBe(404);
   expect(missing.headers.get("Cache-Control") ?? "").not.toContain("2592000");
+});
+
+it("has no way to divert an e-mail to Mailpit", () => {
+  const code = readdirSync("dist/server", { recursive: true, encoding: "utf8" }).filter((file) => /\.m?js$/.test(file));
+  expect(code).toContain("index.js");
+  expect(code.filter((file) => readFileSync(`dist/server/${file}`, "utf8").includes("MAILPIT_URL"))).toEqual([]);
 });
 
 it("answers the API with the security headers", async () => {
