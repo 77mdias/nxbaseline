@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type * as z from "zod/mini";
 import { type ArenaRole, type inviteAnswer, type inviteCodeRequest, type Link, type managerInviteAnswer, refusals } from "@/contracts/acesso";
+import { TERMS_VERSION } from "@/lib/terms";
 import { createAccount, replacePassword } from "../../auth";
 import { countMessage, guarded } from "../../auth/attempts";
 import { createCode, findCode, type Purpose, spendCode } from "../../auth/codes";
@@ -15,7 +16,6 @@ import { NO_SESSION, Refusal } from "../../refusal";
 import { checkNewPassword, lockAccount, record } from "./conta";
 import { inviteCode, inviteToKnownEmail, type Message } from "./mensagens";
 import { refusing } from "./regras";
-import { TERMS_VERSION } from "./termos";
 
 /** Where the screen of the app opens it, also when Nexa makes the invite: never the address of the request. */
 export const inviteLink = ({ APP_URL }: Env, slug: string, token: string): string => `${APP_URL}/${slug}/convite/${token}`;

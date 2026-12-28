@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import TermsPage from "@/app/termos/page";
 import { maskEmail, refusals } from "@/contracts/acesso";
 import { createCode } from "@/server/auth/codes";
 import { keyedHash } from "@/server/auth/hash";
-import { TERMS_VERSION } from "@/server/services/acesso/termos";
 import { asAuth } from "../db/connection";
 import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env } from "./client";
@@ -63,14 +64,15 @@ describe("seeing an invite", () => {
 });
 
 describe("a new account with e-mail", () => {
-  it("opens only after the code, comes in, and keeps the terms that were accepted", async () => {
+  it("opens only after the code, comes in, and keeps the version of the terms that /termos shows (A-84)", async () => {
+    const [, shown] = /Versão (\S+), vigente/.exec(renderToString(TermsPage())) ?? [];
     expect((await ask({ email })).body).toEqual({ enviado_para: maskEmail(email) });
     expect(await accountsWith(email)).toHaveLength(0);
     const page = browser();
     const { status, body } = await accept(newAccount(codeFor(email)), page);
     expect({ status, body }).toEqual({ status: 200, body: { vinculo: { arena: { slug: arena.slug, nome: "Arena de Teste" }, papel: "aluno" } } });
     expect((await page.call("GET /eu")).body).toMatchObject({ email, telefones: [{ telefone: `(••) •••••-${telefone.slice(-4)}` }] });
-    expect(await owner`select documento, versao, canal from aceites where quem_id = ${pessoa}`).toEqual([{ documento: "termos_de_uso", versao: TERMS_VERSION, canal: "entregue_pelo_gestor" }]);
+    expect(await owner`select documento, versao, canal from aceites where quem_id = ${pessoa}`).toEqual([{ documento: "termos_de_uso", versao: shown, canal: "entregue_pelo_gestor" }]);
     expect((await enter(browser(), email, PASSWORD, arena.slug)).status).toBe(200);
     expect((await look()).status).toBe(410);
   });
