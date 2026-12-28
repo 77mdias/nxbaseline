@@ -4,12 +4,13 @@ import { type AccessRoute, accessRoutes } from "@/contracts/acesso";
 import { ERROR_STATUS, type ErrorBody } from "@/contracts/error";
 import { api } from "@/server/api";
 import type { Env } from "@/server/env";
+import { consumeTasks } from "@/server/queues";
 import type { Task } from "@/server/queues/task";
 import { hyperdrive } from "../db/connection";
 
 export const HOST = "https://nxbaseline.example";
 
-/** What the queue got. Emptied by whoever looks at it. */
+/** What the queue got and `deliver` did not deliver yet. */
 export const queued: Task[] = [];
 
 export const env = {
@@ -23,6 +24,14 @@ export const env = {
     sendBatch: async (messages: Iterable<{ body: Task }>) => void queued.push(...[...messages].map(({ body }) => body)),
   },
 } as unknown as Env;
+
+/** Delivers what is in the queue, as Cloudflare would. Returns what each message was about. */
+export async function deliver(): Promise<Task[]> {
+  const tasks = queued.splice(0);
+  const messages = tasks.map((body) => ({ id: "id", body, ack: () => {}, retry: () => Promise.reject(new Error("the task failed")) }));
+  await consumeTasks({ queue: "nx-tarefas", messages } as unknown as MessageBatch<Task>, env);
+  return tasks;
+}
 
 type Options = { body?: unknown; origin?: string | null; env?: Partial<Env>; params?: Record<string, string> };
 

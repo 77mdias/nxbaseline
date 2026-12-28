@@ -1,0 +1,265 @@
+import crypto from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { INVITE_DAYS, provisionalRefusal, refusals } from "@/contracts/acesso";
+import { makeAccount, makeArena, makeLink, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
+import { type Browser, browser, deliver, queued } from "./client";
+import { codeFor, mailTo } from "./mail";
+import { ageSessions, type Arena, enter, makePerson, OTHER_PASSWORD, PASSWORD, type Person, setPassword, signedIn } from "./people";
+
+vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
+
+let arena: Arena;
+let manager: Person;
+let page: Browser;
+let student: Person;
+beforeEach(async () => {
+  queued.length = 0;
+  arena = await makeArena();
+  [manager, student] = await Promise.all([makePerson(arena, "gestor"), makePerson(arena)]);
+  page = await signedIn(manager.email);
+});
+afterEach(() => void vi.restoreAllMocks());
+
+const params = (more: Record<string, string> = {}) => ({ arena: arena.slug, ...more });
+const invite = (id: string, papel = "aluno", from = page) => from.call("POST /:arena/gestor/pessoas/:id/convite", { params: params({ id }), body: { papel } });
+const provisional = (id: string, from = page) => from.call("POST /:arena/gestor/pessoas/:id/senha-provisoria", { params: params({ id }) });
+const team = (from = page) => from.call("GET /:arena/gestor/equipe", { params: params() });
+const promote = (pessoa_id: string, senha = PASSWORD, from = page) => from.call("POST /:arena/gestor/equipe", { params: params(), body: { acao: "promover", pessoa_id, senha } });
+const inviteManager = (email: string, more: object = {}) => page.call("POST /:arena/gestor/equipe", { params: params(), body: { acao: "convidar", nome: "Pessoa Convidada", email, maior_de_18: true, senha: PASSWORD, ...more } });
+const remove = (pessoa_id: string, from = page) => from.call("DELETE /:arena/gestor/equipe/:pessoa_id", { params: params({ pessoa_id }) });
+
+const rolesOf = async (pessoa: string) =>
+  (await owner<{ papel: string }[]>`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`).map(({ papel }) => papel);
+const trail = async () => (await owner<{ acao: string; quem_id: string }[]>`select acao, quem_id from auditoria where arena_id = ${arena.id} order by quando`).map(({ acao, quem_id }) => [acao, quem_id]);
+const tokenIn = (link: unknown) => /\/convite\/([\w-]{43})$/m.exec(String(link))?.[1] ?? "";
+const see = async (token = "") => (await browser().call("GET /:arena/convites/:token", { params: params({ token }) })).status;
+const someone = () => `n${crypto.randomUUID()}o@exemplo.example`;
+
+describe("the invite a manager sends", () => {
+  it("is a link that opens for 7 days, and making another one voids it", async () => {
+    const pessoa = await makeRecord(arena, somePhone());
+    const { status, body } = await invite(pessoa);
+    expect(status).toBe(200);
+    expect(body.link).toMatch(new RegExp(`^https://nxbaseline\\.example/${arena.slug}/convite/[\\w-]{43}$`));
+    expect(Date.parse(String(body.expira_em)) - Date.now()).toBeCloseTo(INVITE_DAYS * 24 * 3_600_000, -5);
+    const open = (link: unknown) => see(tokenIn(link));
+    expect(await open(body.link)).toBe(200);
+    const second = await invite(pessoa);
+    expect([await open(body.link), await open(second.body.link)]).toEqual([410, 200]);
+    // Another role has its own.
+    await invite(pessoa, "professor");
+    expect(await open(second.body.link)).toBe(200);
+    expect(JSON.stringify(await owner`select * from convites where pessoa_id = ${pessoa}`)).not.toContain(tokenIn(second.body.link));
+    expect(await trail()).toEqual([1, 2, 3].map(() => ["convite_gerado", manager.pessoa]));
+  });
+
+  it("is refused for who already has that role, and never for a manager here", async () => {
+    expect((await invite(student.pessoa)).body.erro).toEqual(refusals.ja_tem_acesso);
+    expect((await invite(student.pessoa, "gestor")).status).toBe(400);
+    expect((await invite(student.pessoa, "professor")).status).toBe(200);
+  });
+
+  it("works when several are made at the same moment: only one stays open", async () => {
+    const pessoa = await makeRecord(arena, somePhone());
+    const answers = await Promise.all([1, 2, 3].map(() => invite(pessoa)));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(await owner`select from convites where pessoa_id = ${pessoa} and anulado_em is null`).toHaveLength(1);
+  });
+});
+
+describe("the temporary password a manager makes (TA-22)", () => {
+  it("has 12 characters, is shown once and opens only the change of password", async () => {
+    const phoneOnly = await makePerson(arena, "aluno", "sem e-mail");
+    const { status, body } = await provisional(phoneOnly.pessoa);
+    expect({ status, senha: String(body.senha) }).toEqual({ status: 200, senha: expect.stringMatching(/^[a-hjkmnp-z2-9]{12}$/) });
+    expect(Date.parse(String(body.expira_em)) - Date.now()).toBeCloseTo(24 * 3_600_000, -5);
+    const person = browser();
+    expect((await enter(person, phoneOnly.telefone, String(body.senha), arena.slug)).body).toEqual({ passo: "trocar_senha" });
+    expect((await person.call("GET /eu")).body.erro).toEqual(refusals.trocar_senha);
+    expect(await trail()).toEqual([["senha_provisoria_gerada", manager.pessoa]]);
+  });
+
+  it("has one refusal for every reason, with the same work before it (test 3)", async () => {
+    const other = await makeArena();
+    const elsewhere = await makePerson(other, "aluno", "sem e-mail");
+    const twoArenas = await makePerson(arena);
+    await makeLink(other, await makeRecord(other), twoArenas.conta, "aluno");
+    const left = await makePerson(arena, "aluno", "sem e-mail");
+    await owner`update vinculos set situacao = 'inativo' where pessoa_id = ${left.pessoa}`;
+    const scrypt = vi.spyOn(crypto, "scrypt");
+    const cases = [student.pessoa, twoArenas.pessoa, manager.pessoa, elsewhere.pessoa, left.pessoa, await makeRecord(arena), crypto.randomUUID(), "nada"];
+    for (const id of cases) {
+      scrypt.mockClear();
+      const { status, body } = await provisional(id);
+      expect({ status, error: provisionalRefusal.safeParse(body).error }).toEqual({ status: 409, error: undefined });
+      expect(scrypt).toHaveBeenCalledOnce();
+    }
+    expect((await enter(browser(), elsewhere.telefone, PASSWORD, other.slug)).status).toBe(200);
+    expect(await trail()).toEqual([]);
+  });
+});
+
+describe("making someone a manager", () => {
+  it("asks for the password of who does it, and tells the person and the other managers", async () => {
+    const other = await makePerson(arena, "gestor");
+    await owner`update pessoas set nome = 'Quem Promoveu' where id = ${manager.pessoa}`;
+    await owner`update pessoas set nome = 'Quem Subiu' where id = ${student.pessoa}`;
+    expect((await promote(student.pessoa, "não é a senha")).body.erro).toEqual(refusals.senha_do_gestor);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
+    expect(queued).toEqual([]);
+
+    expect((await promote(student.pessoa)).body).toEqual({ ok: true });
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno", "gestor"]);
+    expect(await trail()).toEqual([["gestor_promovido", manager.pessoa]]);
+    const tasks = await deliver();
+    // Ids and nothing else: a message may stay for days among the ones that failed.
+    for (const task of tasks) expect(Object.keys(task).toSorted()).toEqual(["arena_id", "id", "para", "tipo"]);
+    expect(JSON.stringify(tasks)).not.toMatch(/@|Quem/);
+    expect(mailTo(student.email)).toMatchObject([{ subject: "Agora você é gestor da arena", text: expect.stringContaining("Quem Promoveu") }]);
+    expect(mailTo(other.email)).toMatchObject([{ subject: "A sua arena tem um novo gestor", text: expect.stringContaining(`Quem Subiu (${student.email})`) }]);
+    expect(mailTo(manager.email)).toEqual([]);
+    expect((await promote(student.pessoa)).body.erro).toEqual(refusals.ja_tem_acesso);
+  });
+
+  it("has the same limit of errors as the sign-in", async () => {
+    for (let time = 0; time < 5; time++) await promote(student.pessoa, "errada");
+    expect((await promote(student.pessoa)).body.erro).toEqual(refusals.tentativas);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
+  });
+
+  it("is refused without a confirmed e-mail, to a minor, to who has no access, and to who is from another arena (test 3)", async () => {
+    const phoneOnly = await makePerson(arena, "aluno", "sem e-mail");
+    expect((await promote(phoneOnly.pessoa)).body.erro).toEqual(refusals.gestor_sem_email);
+    expect((await promote(await makeRecord(arena))).body.erro).toEqual(refusals.gestor_sem_email);
+    const minor = await makePerson(arena);
+    await owner`update pessoas set maior_de_idade = false, nascimento = '2012-01-01' where id = ${minor.pessoa}`;
+    expect((await promote(minor.pessoa)).body.erro).toEqual(refusals.gestor_menor);
+    const elsewhere = await makePerson(await makeArena());
+    expect((await promote(elsewhere.pessoa)).status).toBe(404);
+    for (const { pessoa } of [phoneOnly, minor, elsewhere]) expect(await rolesOf(pessoa)).toEqual(["aluno"]);
+    expect(queued).toEqual([]);
+  });
+
+  it("brings back who was one before", async () => {
+    await promote(student.pessoa);
+    await remove(student.pessoa);
+    expect((await promote(student.pessoa)).status).toBe(200);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno", "gestor"]);
+  });
+});
+
+describe("inviting a manager from outside", () => {
+  it("sends the link to the person, and tells the others only when they accept, with the e-mail that did", async () => {
+    const invited = someone();
+    expect((await inviteManager(invited)).body).toEqual({ ok: true });
+    const [message] = mailTo(invited);
+    const token = tokenIn(message?.text);
+    expect(token).not.toBe("");
+    expect(queued).toEqual([]);
+    expect((await team()).body.convites).toMatchObject([{ nome: "Pessoa Convidada", email: invited }]);
+
+    // The link is good for whoever has it, so the notice shows who came in.
+    const email = someone();
+    const person = browser();
+    await person.call("POST /:arena/convites/:token/codigo", { params: params({ token }), body: { email } });
+    const body = { como: "email", email, codigo: codeFor(email), senha: PASSWORD, termos: true, maior_de_18: true };
+    expect((await person.call("POST /:arena/convites/:token", { params: params({ token }), body })).status).toBe(200);
+    await deliver();
+    expect(mailTo(manager.email)).toMatchObject([{ text: expect.stringContaining(`(${email})`) }]);
+    expect(mailTo(email).at(-1)?.subject).toBe("Agora você é gestor da arena");
+    const { body: list } = await team(person);
+    expect(list.convites).toEqual([]);
+    expect(list.gestores).toEqual(
+      expect.arrayContaining([expect.objectContaining({ email: manager.email, voce: false }), expect.objectContaining({ email, voce: true })]),
+    );
+    expect(await trail()).toMatchObject([["gestor_convidado", manager.pessoa], ["convite_aceito", expect.any(String)]]);
+  });
+
+  it("again voids the first link and keeps one record of the person", async () => {
+    const invited = someone();
+    await inviteManager(invited);
+    await inviteManager(invited, { nome: "Nome Corrigido" });
+    const [first, second] = mailTo(invited).map(({ text }) => tokenIn(text));
+    expect([await see(first), await see(second)]).toEqual([410, 200]);
+    expect(await owner`select nome from pessoas where arena_id = ${arena.id} and email_contato = ${invited}`).toEqual([{ nome: "Nome Corrigido" }]);
+    expect((await inviteManager(manager.email)).body.erro).toEqual(refusals.ja_tem_acesso);
+  });
+
+  it("asks for the password and for the age, and never tells that the e-mail has an account", async () => {
+    const invited = someone();
+    expect((await inviteManager(invited, { senha: "errada" })).body.erro).toEqual(refusals.senha_do_gestor);
+    expect((await inviteManager(invited, { maior_de_18: false })).status).toBe(400);
+    expect(mailTo(invited)).toEqual([]);
+    const known = await makePerson(await makeArena());
+    const [free, taken] = [await inviteManager(invited), await inviteManager(known.email)];
+    expect({ status: taken.status, body: taken.body, headers: [...taken.headers] }).toEqual({ status: free.status, body: free.body, headers: [...free.headers] });
+  });
+});
+
+describe("taking a manager away", () => {
+  it("ends their access at the next request, and every open invite to be a manager", async () => {
+    const other = await makePerson(arena, "gestor");
+    const theirs = await signedIn(other.email);
+    const invited = someone();
+    await inviteManager(invited);
+    const student2 = await makeRecord(arena, somePhone());
+    await invite(student2);
+    expect((await team(theirs)).status).toBe(200);
+    expect((await remove(other.pessoa)).body).toEqual({ ok: true });
+    expect((await team(theirs)).status).toBe(403);
+    expect((await team()).body).toMatchObject({ gestores: [{ pessoa_id: manager.pessoa, voce: true }], convites: [] });
+    const token = tokenIn(mailTo(invited)[0]?.text);
+    expect(await see(token)).toBe(410);
+    // The invite of a student has nothing to do with it.
+    expect(await owner`select from convites where pessoa_id = ${student2} and anulado_em is null`).toHaveLength(1);
+    expect((await trail()).at(-1)).toEqual(["gestor_removido", manager.pessoa]);
+  });
+
+  it("never takes oneself, and answers 404 for who is not one", async () => {
+    await makePerson(arena, "gestor");
+    expect((await remove(manager.pessoa)).body.erro).toEqual(refusals.ultimo_gestor);
+    for (const id of [student.pessoa, crypto.randomUUID(), "nada", (await makePerson(await makeArena(), "gestor")).pessoa]) expect((await remove(id)).status).toBe(404);
+    expect(await rolesOf(manager.pessoa)).toEqual(["gestor"]);
+  });
+});
+
+describe("whoever left and came back", () => {
+  it("signs in with the same account and accepts the new invite", async () => {
+    await owner`update vinculos set situacao = 'inativo' where pessoa_id = ${student.pessoa}`;
+    expect((await enter(browser(), student.email, PASSWORD, arena.slug)).body.erro).toEqual(refusals.sem_vinculo);
+    const { body } = await invite(student.pessoa);
+    const token = tokenIn(body.link);
+    const person = await signedIn(student.email);
+    await person.call("POST /:arena/convites/:token/codigo", { params: params({ token }), body: {} });
+    const accepted = await person.call("POST /:arena/convites/:token", { params: params({ token }), body: { como: "conta", codigo: codeFor(student.email), senha: OTHER_PASSWORD } });
+    expect(accepted.status).toBe(200);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
+  });
+});
+
+describe("a sign-in of 8 days ago", () => {
+  it("opens /eu and no route of a manager, also for who has just been promoted", async () => {
+    const theirs = await signedIn(student.email);
+    await Promise.all([ageSessions(student.conta, 8), ageSessions(manager.conta, 8)]);
+    expect((await team()).status).toBe(401);
+    expect((await page.call("GET /eu")).status).toBe(200);
+    const again = await signedIn(manager.email);
+    expect((await promote(student.pessoa, PASSWORD, again)).status).toBe(200);
+    expect((await team(theirs)).status).toBe(401);
+    expect((await team(await signedIn(student.email))).status).toBe(200);
+  });
+});
+
+describe("the team", () => {
+  it("is only the one of the arena in the path", async () => {
+    const conta = await makeAccount("com e-mail");
+    await setPassword(conta);
+    const other = await makeArena();
+    await makeLink(other, await makeRecord(other), conta, "gestor");
+    const { email } = only(await owner<{ email: string }[]>`select email from "user" where id = ${conta}`);
+    const theirs = await signedIn(email);
+    const { body } = await theirs.call("GET /:arena/gestor/equipe", { params: { arena: other.slug } });
+    expect(body.gestores).toHaveLength(1);
+    expect((await team(theirs)).status).toBe(403);
+  });
+});

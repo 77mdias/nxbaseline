@@ -1,0 +1,92 @@
+import { randomInt } from "node:crypto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { refusals } from "@/contracts/acesso";
+import { hyperdrive } from "../db/connection";
+import { makeArena, owner } from "../db/fixtures";
+import { type Browser, env } from "./client";
+import { type Arena, makePerson, PASSWORD, type Person, signedIn } from "./people";
+
+/*
+ * Two managers at the same moment, each with a connection, by the routes (A-51). The first request stops right before it
+ * is saved, with everything it holds; the second one starts, and only then does the first go on.
+ */
+
+let arena: Arena;
+let first: Person;
+let second: Person;
+let pages: Browser[];
+beforeEach(async () => {
+  arena = await makeArena();
+  [first, second] = await Promise.all([makePerson(arena, "gestor"), makePerson(arena, "gestor")]);
+  pages = await Promise.all([first, second].map(({ email }) => signedIn(email)));
+});
+
+const page = (index: number) => pages[index] as Browser;
+const promote = (from: Browser, pessoa_id: string, more = {}) =>
+  from.call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "promover", pessoa_id, senha: PASSWORD }, env: more });
+const remove = (from: Browser, pessoa_id: string, more = {}) => from.call("DELETE /:arena/gestor/equipe/:pessoa_id", { params: { arena: arena.slug, pessoa_id }, env: more });
+
+const rolesOf = async (pessoa: string) =>
+  (await owner<{ papel: string }[]>`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`).map(({ papel }) => papel);
+const managers = async () => (await owner`select from vinculos where arena_id = ${arena.id} and papel = 'gestor' and situacao = 'ativo'`).length;
+
+/** Runs both, with `one` still open when `two` starts to wait for it. */
+async function inOrder<T>(one: (slow: object) => Promise<T>, two: () => Promise<T>): Promise<[T, T]> {
+  const key = randomInt(1, 2 ** 31);
+  // Every change of a manager ends by writing the trail.
+  const slow = { DB_APP: hyperdrive("nx_app", { "teste.esperar": "auditoria:INSERT", "teste.trava": String(key) }) };
+  const stopped = () => owner<{ pid: number }[]>`select pid from pg_locks where locktype = 'advisory' and objid = ${key} and not granted`;
+  const answers: Promise<T>[] = [];
+  await owner.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(${key})`;
+    answers.push(one(slow));
+    await expect.poll(async () => (await stopped()).length, { timeout: 20_000 }).toBe(1);
+    const [{ pid } = { pid: 0 }] = await stopped();
+    answers.push(two());
+    const behind = () => owner`select from pg_stat_activity where ${pid} = any (pg_blocking_pids(pid))`;
+    await expect.poll(async () => (await behind()).length, { timeout: 20_000 }).toBe(1);
+  });
+  const [a, b] = await Promise.all(answers);
+  return [a as T, b as T];
+}
+
+describe("a promotion and a removal of the same person", () => {
+  it("promotion first: the removal waits, sees the new role and takes it away", async () => {
+    const student = await makePerson(arena);
+    const [promoted, removed] = await inOrder((slow) => promote(page(0), student.pessoa, slow), () => remove(page(1), student.pessoa));
+    expect([promoted.status, removed.status]).toEqual([200, 200]);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
+  });
+
+  it("removal first: the promotion waits, and finds nobody with access to promote", async () => {
+    const third = await makePerson(arena, "gestor");
+    const [removed, promoted] = await inOrder((slow) => remove(page(0), third.pessoa, slow), () => promote(page(1), third.pessoa));
+    expect(removed.status).toBe(200);
+    expect(promoted.body.erro).toEqual(refusals.gestor_sem_email);
+    expect(await rolesOf(third.pessoa)).toEqual([]);
+  });
+});
+
+describe("two managers who remove each other", () => {
+  it("leave one: the second is no longer a manager when its turn comes", async () => {
+    const [one, two] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => remove(page(1), first.pessoa));
+    expect([one.status, two.status]).toEqual([200, 403]);
+    expect(await managers()).toBe(1);
+  });
+
+  it("leave one when nothing puts them in order", async () => {
+    const answers = await Promise.all([remove(page(0), second.pessoa), remove(page(1), first.pessoa)]);
+    expect(answers.map(({ status }) => status).toSorted()).toEqual([200, 403]);
+    expect(await managers()).toBe(1);
+  });
+});
+
+describe("a removed manager", () => {
+  it("cannot finish a promotion that was waiting", async () => {
+    const student = await makePerson(arena);
+    const [removed, promoted] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => promote(page(1), student.pessoa));
+    expect([removed.status, promoted.status]).toEqual([200, 403]);
+    expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
+    expect(env.DB_APP).toBeDefined();
+  });
+});

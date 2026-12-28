@@ -12,7 +12,8 @@ declare module "vitest" {
 /**
  * Lets a test break one write, to prove that everything else goes away with it. A connection that sets `teste.falhar` to
  * `session:INSERT` fails right after that write, and with `session:DELETE:<id>`, only on that row. `commit` waits for the
- * end. It only exists in the database of the tests, and does nothing while the setting is empty.
+ * end. `teste.esperar` stops there instead, with everything it holds, until the test lets go of the lock `teste.trava`. It
+ * only exists in the database of the tests, and does nothing while the settings are empty.
  */
 const FAILURES = `
   create schema teste;
@@ -23,6 +24,9 @@ const FAILURES = `
   begin
     if current_setting('teste.falhar', true) in (escrita, escrita || ':' || coalesce(linha ->> 'id', ''), tg_argv[0]) then
       raise exception 'falha de teste em %', escrita;
+    end if;
+    if current_setting('teste.esperar', true) = escrita then
+      perform pg_advisory_xact_lock_shared(current_setting('teste.trava')::bigint);
     end if;
     return null;
   end $$;
