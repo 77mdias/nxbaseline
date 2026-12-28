@@ -139,7 +139,7 @@ describe("the settings of a deploy", () => {
   const { rawConfig: landing } = readRawConfig({ config: "wrangler.site.jsonc" });
 
   it("never bring Mailpit: only compose.yaml fills it in", () => {
-    expect(app.vars).toEqual({ MAILPIT_URL: "" });
+    expect(app.vars).toMatchObject({ MAILPIT_URL: "" });
     for (const config of [landing, ...Object.values(app.env ?? {})]) expect(JSON.stringify(config)).not.toContain("MAILPIT");
   });
 

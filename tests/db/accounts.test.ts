@@ -96,6 +96,25 @@ const removeAll = (pessoa_id: string) => async (tx: Tx) => {
   return "done";
 };
 
+/** The route of a promotion: a new role, or the one that ended. */
+const promoteBack = (pessoa_id: string, conta_id: string) =>
+  asApp({ arenaId: arena.id }, (tx) =>
+    tx
+      .insert(vinculos)
+      .values({ arena_id: arena.id, pessoa_id, conta_id, papel: "gestor" })
+      .onConflictDoUpdate({ target: [vinculos.arena_id, vinculos.pessoa_id, vinculos.papel], set: { situacao: "ativo" } }),
+  );
+const managerLink = async (pessoa_id: string) =>
+  only(await owner<{ conta_id: string; situacao: string }[]>`select conta_id, situacao from vinculos where pessoa_id = ${pessoa_id} and papel = 'gestor'`);
+/** Still a manager with the old account, in a link that ended, and a student with the new one. */
+async function backWith(kind: "com e-mail" | "sem e-mail"): Promise<{ pessoa: string; antiga: string; nova: string }> {
+  const { pessoa, conta: antiga } = await makeMember(arena, "gestor");
+  await setStatus(pessoa, "inativo");
+  const nova = await makeAccount(kind);
+  await makeLink(arena, pessoa, nova, "aluno");
+  return { pessoa, antiga, nova };
+}
+
 describe("a link the app makes by itself, without an invite", () => {
   const REFUSED = violation("vinculos_sem_convite");
 
@@ -136,6 +155,59 @@ describe("a link the app makes by itself, without an invite", () => {
     await expect(link(pessoa, conta, "gestor")).rejects.toMatchObject(REFUSED);
     await expect(setStatus(pessoa, "ativo")).rejects.toMatchObject(REFUSED);
     expect(await rolesOf(pessoa)).toEqual([]);
+  });
+
+  describe("for whoever managed with one account, left, and came back with another", () => {
+    it("gives the role back to the account of today", async () => {
+      const { pessoa, nova } = await backWith("com e-mail");
+      await promoteBack(pessoa, nova);
+      expect(await managerLink(pessoa)).toEqual({ conta_id: nova, situacao: "ativo" });
+      expect(await rolesOf(pessoa)).toEqual(["aluno", "gestor"]);
+    });
+
+    it("never to the old one, which has no access any more", async () => {
+      const { pessoa, antiga } = await backWith("com e-mail");
+      await expect(promoteBack(pessoa, antiga)).rejects.toMatchObject(REFUSED);
+      expect(await managerLink(pessoa)).toEqual({ conta_id: antiga, situacao: "inativo" });
+    });
+
+    it("nor to an account without a confirmed e-mail", async () => {
+      const { pessoa, antiga, nova } = await backWith("sem e-mail");
+      await expect(promoteBack(pessoa, nova)).rejects.toMatchObject(violation("vinculos_gestor_confirmado"));
+      // Not even without naming the account.
+      const manager = and(eq(vinculos.pessoa_id, pessoa), eq(vinculos.papel, "gestor"));
+      await expect(asApp({ arenaId: arena.id }, (tx) => tx.update(vinculos).set({ situacao: "ativo" }).where(manager))).rejects.toMatchObject(
+        violation("vinculos_gestor_confirmado"),
+      );
+      expect(await managerLink(pessoa)).toEqual({ conta_id: antiga, situacao: "inativo" });
+    });
+
+    it("and the app cannot choose the account of a link, whatever it is", async () => {
+      const { pessoa, nova } = await backWith("com e-mail");
+      const colleague = await makeMember(arena, "professor");
+      const outsider = await makeMember(await makeArena(), "aluno");
+      for (const conta_id of [nova, colleague.conta, outsider.conta, await makeAccount("com e-mail")]) {
+        for (const values of [{ conta_id }, { conta_id, situacao: "ativo" }, { conta_id, situacao: "inativo" }] as const) {
+          await expect(
+            asApp({ arenaId: arena.id }, (tx) => tx.update(vinculos).set(values).where(eq(vinculos.pessoa_id, pessoa))),
+          ).rejects.toMatchObject({ cause: { code: "42501" } });
+        }
+      }
+    });
+
+    it("refuses the promotion while someone takes away the access of today", async () => {
+      const { pessoa, antiga, nova } = await backWith("com e-mail");
+      const again = (tx: Tx) =>
+        tx
+          .insert(vinculos)
+          .values({ arena_id: arena.id, pessoa_id: pessoa, conta_id: nova, papel: "gestor" })
+          .onConflictDoUpdate({ target: [vinculos.arena_id, vinculos.pessoa_id, vinculos.papel], set: { situacao: "ativo" } })
+          .then(() => "done");
+      const [removal, promotion] = await overlap(removeAll(pessoa), again, bothHere(), asApp);
+      expect(removal.status).toBe("fulfilled");
+      expect(promotion).toMatchObject({ status: "rejected", reason: REFUSED });
+      expect(await managerLink(pessoa)).toEqual({ conta_id: antiga, situacao: "inativo" });
+    });
   });
 
   describe("while another manager takes away the only access of the person", () => {
