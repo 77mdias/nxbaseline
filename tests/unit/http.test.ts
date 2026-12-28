@@ -7,7 +7,7 @@ function directives(csp: string): Map<string, string> {
 
 describe("content security policy", () => {
   it("accepts scripts only from this origin or with the nonce of the request", () => {
-    const csp = directives(contentSecurityPolicy("abc"));
+    const csp = directives(contentSecurityPolicy(["'nonce-abc'"]));
     expect(csp.get("script-src")).toBe("'self' 'nonce-abc'");
     expect(csp.get("connect-src")).toBe("'self'");
     expect(csp.get("frame-ancestors")).toBe("'none'");
@@ -16,9 +16,9 @@ describe("content security policy", () => {
 
   it("never opens scripts, not even in development", () => {
     for (const dev of [false, true]) {
-      expect(directives(contentSecurityPolicy("abc", dev)).get("script-src")).not.toMatch(/unsafe|https?:|\*/);
+      expect(directives(contentSecurityPolicy([], dev)).get("script-src")).not.toMatch(/unsafe|https?:|\*/);
     }
-    expect(contentSecurityPolicy("abc")).not.toContain("unsafe");
+    expect(contentSecurityPolicy([])).not.toContain("unsafe");
   });
 
   it("uses a new nonce every time", () => {
