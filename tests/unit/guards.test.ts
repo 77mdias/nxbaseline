@@ -81,6 +81,19 @@ describe("screens never reach the server code", () => {
   );
 });
 
+it("no screen imports the invented answers of the contract", () => {
+  const files = ["src/app", "src/components", "src/lib"].flatMap((dir) => filesIn(dir, /\.[jt]sx?$/).map((file) => `${dir}/${file}`));
+  expect(files).toContain("src/lib/api.ts");
+  expect(files.filter((file) => readFileSync(file, "utf8").includes("acesso-exemplos"))).toEqual([]);
+});
+
+it("every page of a panel starts by checking who is coming in", () => {
+  const pages = filesIn("src/app/[arena]", /^(?:gestor|professor|eu|conta)\/(?:.*\/)?page\.tsx$/);
+  expect(pages).toContain("gestor/page.tsx");
+  const first = /export default screen\(async function \w+\([^)]*\) \{\n\s*(?:const [^=]+= )?await enter\(/;
+  expect(pages.filter((file) => !first.test(readFileSync(`src/app/[arena]/${file}`, "utf8")))).toEqual([]);
+});
+
 describe("a destructive migration needs approval", () => {
   it("holds for db/migrations", () => {
     const files = filesIn("db/migrations", /\.sql$/);
