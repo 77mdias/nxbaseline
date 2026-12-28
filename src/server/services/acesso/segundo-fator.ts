@@ -19,7 +19,7 @@ type Api = ReturnType<typeof authIn>["api"];
 /** What Better Auth says when the guess is wrong. */
 const WRONG: Record<string, Refusal["erro"]> = {
   INVALID_PASSWORD: refusals.senha_do_gestor,
-  INVALID_CODE: refusals.codigo,
+  INVALID_CODE: refusals.codigo_do_aplicativo,
   INVALID_BACKUP_CODE: refusals.codigo_reserva,
 };
 
@@ -41,6 +41,28 @@ async function asSignedIn<T>(tx: Tx, env: Env, contaId: string, run: (api: Api, 
     const refusal = WRONG[(error as { body?: { code?: string } } | null)?.body?.code ?? ""];
     throw refusal ? new Refusal(refusal) : error;
   }
+}
+
+/** The code the authenticator app shows now, good only once. Call it with the account held, or two at once would both pass. */
+async function spendAppCode(tx: Tx, env: Env, contaId: string, codigo: string): Promise<void> {
+  const used = ["codigo_usado", contaId, codigo] as const;
+  // Better Auth takes the code of the step before and of the one after: without this, one seen by someone would work again.
+  if (await findMark(tx, env, used)) throw new Refusal(refusals.codigo_do_aplicativo);
+  await asSignedIn(tx, env, contaId, (api, headers) => api.verifyTOTP({ body: { code: codigo }, headers }));
+  await saveMark(tx, env, used, contaId, 2);
+}
+
+/**
+ * Before something serious, from who is already at the panel: a session left open is not enough (A-76). It counts errors
+ * with the ones of the sign-in, and saves by itself, so the code stays spent whatever comes of what follows.
+ */
+export function confirmSecondFactor(db: Db, env: Env, contaId: string, codigo: string, ip: string): Promise<void> {
+  return guarded(db, env, { parts: ["segundo_fator", contaId] }, ip, () =>
+    withContext(db, {}, async (tx) => {
+      await lockAccount(tx, contaId);
+      await spendAppCode(tx, env, contaId, codigo);
+    }),
+  );
 }
 
 /**
@@ -73,11 +95,7 @@ export async function passSecondFactor(
       }
 
       if (pedido.acao === "confirmar") {
-        const used = ["codigo_usado", contaId, pedido.codigo] as const;
-        // Better Auth takes the code of the step before and of the one after: without this, one seen by someone would work again.
-        if (await findMark(tx, env, used)) throw new Refusal(refusals.codigo);
-        await asSignedIn(tx, env, contaId, (api, headers) => api.verifyTOTP({ body: { code: pedido.codigo }, headers }));
-        await saveMark(tx, env, used, contaId, 2);
+        await spendAppCode(tx, env, contaId, pedido.codigo);
       } else {
         // The codes are already shown before the first confirmation, and must not stand in for it.
         if (!conta.segundoFator) throw new Refusal(refusals.codigo_reserva);

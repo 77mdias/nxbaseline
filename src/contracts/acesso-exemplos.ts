@@ -97,7 +97,7 @@ export const accessExamples = {
       confirmado: { ...signedIn, vinculos: [] },
     },
     recusas: {
-      codigo_errado: refusal("codigo"),
+      codigo_errado: refusal("codigo_do_aplicativo"),
       reserva_errada: refusal("codigo_reserva"),
       ja_ligado: refusal("segundo_fator_ligado"),
       muitas_tentativas: refusal("tentativas"),
@@ -192,6 +192,10 @@ export const accessExamples = {
   "PATCH /nexa/arenas/:id": { respostas: { corrigida: { arena: complete } }, recusas: { ja_teve_gestor: refusal("ja_teve_gestor") } },
   "POST /nexa/contas/trocar-email": {
     respostas: { trocado: { ok: true } },
-    recusas: { email_de_outra_conta: refusal("email_de_outra_conta") },
+    recusas: {
+      codigo_errado: refusal("codigo_do_aplicativo"),
+      email_de_outra_conta: refusal("email_de_outra_conta"),
+      muitas_tentativas: refusal("tentativas"),
+    },
   },
 } satisfies Examples;

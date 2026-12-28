@@ -5,7 +5,7 @@ import { asAuth } from "../db/connection";
 import { hashOf, makeArena, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env, type Reply } from "./client";
 import { codeFor, mail, mailTo } from "./mail";
-import { type Arena, emailOf, enter, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
+import { type Arena, emailOf, enter, freshCode, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -16,11 +16,14 @@ vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmai
 
 let arena: Arena;
 let manager: Browser;
+let nexa: Awaited<ReturnType<typeof makeNexa>>;
 let panel: Browser;
+let uri: string;
 beforeEach(async () => {
   arena = await makeArena();
   manager = await signedIn((await makePerson(arena, "gestor")).email);
-  ({ page: panel } = await nexaSignedIn(await makeNexa()));
+  nexa = await makeNexa();
+  ({ page: panel, uri } = await nexaSignedIn(nexa));
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -128,10 +131,11 @@ const cases: Case[] = [
   },
   {
     route: "POST /nexa/contas/trocar-email, which tells the old address",
-    run: async (person, _page, email) => ({
-      reply: await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: person.email, email_novo: email, motivo: "perdeu_acesso" } }),
-      secrets: [person.email, email],
-    }),
+    run: async (person, _page, email) => {
+      const codigo = await freshCode(nexa, uri);
+      const reply = await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: person.email, email_novo: email, motivo: "perdeu_acesso", codigo } });
+      return { reply, secrets: [person.email, email, codigo] };
+    },
     saved: async ({ conta }, email) => (await emailOf(conta)) === email,
   },
 ];

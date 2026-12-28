@@ -131,6 +131,7 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 - No painel só vale conta da Nexa, com segundo fator, e no app só conta que não é. Isso é conferido ao entrar, ao recuperar a senha e a cada pedido com sessão. No endereço errado, a resposta é a de senha errada.
 - Link de mensagem usa `inviteLink`, que parte de `APP_URL`, nunca do endereço do pedido.
 - O painel só alcança as arenas pelas funções do `nx_nexa`, dentro de `asNexa` (`src/server/services/nexa`).
+- Trocar o e-mail perdido de alguém pede na hora o código do aplicativo de quem está no painel (`confirmSecondFactor`), com a mesma contagem de erros da entrada. O código segue gasto mesmo se a troca for recusada.
 - `requireRole(...)` lê do banco, a cada pedido, a sessão, a conta e os vínculos ativos. A arena é sempre a do caminho, e chega à rota em `c.var.acesso`; quem pediu, em `c.var.sessao`.
 - A sessão dura 30 dias (12 horas na conta da Nexa) e não se renova com o uso. As rotas de gestor pedem uma entrada nos últimos 7 dias.
 - Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
