@@ -114,8 +114,9 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 - `requireRole(...)` lê do banco, a cada pedido, a sessão, a conta e os vínculos ativos. A arena é sempre a do caminho, e chega à rota em `c.var.acesso`; quem pediu, em `c.var.sessao`.
 - A sessão dura 30 dias (12 horas na conta da Nexa) e não se renova com o uso. As rotas de gestor pedem uma entrada nos últimos 7 dias.
 - Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
-- Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço, em 15 minutos, contados igual quando a conta não existe.
-- E-mail e mensagem de fila saem depois do commit. Código e endereço nunca vão para a fila.
+- Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço (no IPv6, por rede `/64`), em 15 minutos, contados igual quando a conta não existe.
+- E-mail e mensagem de fila saem depois do commit, e uma falha neles não muda a resposta. Código, link e endereço nunca vão para a fila.
+- Mudar quem é gestor começa por `holdManagers`, que trava os vínculos num comando e os lê em outro (`src/server/services/acesso/equipe.ts`).
 - `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e inutiliza o segundo fator já ligado, que só o dono do banco apaga.
 
 ## Publicar a landing

@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { runArenaRoutine, runGlobalRoutine } from "../jobs";
 import { log } from "../log";
 import { assinatura } from "./assinatura";
+import { avisoGestor } from "./aviso-gestor";
 import { cobranca } from "./cobranca";
 import type { Task, TaskHandler } from "./task";
 
@@ -9,6 +10,7 @@ import type { Task, TaskHandler } from "./task";
 const handlers = new Map<string, TaskHandler>([
   ["cobranca", cobranca],
   ["assinatura", assinatura],
+  ["aviso_gestor", avisoGestor],
   ["rotina_arena", runArenaRoutine],
   ["rotina_global", runGlobalRoutine],
 ]);

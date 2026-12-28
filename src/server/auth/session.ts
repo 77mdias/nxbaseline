@@ -103,10 +103,10 @@ declare module "hono" {
 }
 
 /**
- * An account may become one of Nexa while it has sessions open, and those never passed the second factor. How long a
- * session was made to last tells which kind it is. One hour more, for clocks that do not agree.
+ * In an account of Nexa, only a session that came from the second factor is good. An account may be marked while it has
+ * sessions open, and how long each was made to last tells which kind it is. One hour more, for clocks that do not agree.
  */
-const openedForNexa = sql`${session.expiresAt} - ${session.createdAt} <= make_interval(hours => ${SESSION_HOURS.nexa + 1})`;
+const passedSecondFactor = and(user.twoFactorEnabled, sql`${session.expiresAt} - ${session.createdAt} <= make_interval(hours => ${SESSION_HOURS.nexa + 1})`);
 
 /** Read from the database at every request: what ended, and a link that was taken away, stop at once. */
 export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
@@ -125,7 +125,7 @@ export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
         })
         .from(session)
         .innerJoin(user, eq(user.id, session.userId))
-        .where(and(eq(session.token, token), gt(session.expiresAt, sql`now()`), or(not(user.admin_nexa), openedForNexa)));
+        .where(and(eq(session.token, token), gt(session.expiresAt, sql`now()`), or(not(user.admin_nexa), passedSecondFactor)));
       return found ? { ...found, vinculos: await linksOf(tx, found.contaId) } : null;
     }),
   );

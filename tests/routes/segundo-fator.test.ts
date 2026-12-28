@@ -147,18 +147,27 @@ describe("a Nexa account", () => {
   it("ends the sessions from before it was marked: none of them passed the second factor", async () => {
     const person = await makePerson(await makeArena());
     const old = await signedIn(person.email);
-    await owner`update "user" set admin_nexa = true where id = ${person.conta}`;
+    await owner`update "user" set admin_nexa = true, "twoFactorEnabled" = true where id = ${person.conta}`;
     expect(await visitNexa(old)).toBe(401);
     expect((await old.call("GET /eu")).status).toBe(401);
     const change = { email: `${person.conta}@outro.example`, codigo: "000000", senha: PASSWORD };
     expect((await old.call("PUT /eu/email", { body: change })).status).toBe(401);
 
+    await owner`update "user" set "twoFactorEnabled" = false where id = ${person.conta}`;
     const page = browser();
     await enter(page, person.email, PASSWORD);
     const { body } = await turnOn(page);
     expect((await confirm(page, appCode(String(body.uri)))).status).toBe(200);
     expect(await visitNexa(page)).toBe(200);
     expect((await page.call("GET /eu")).status).toBe(200);
+  });
+
+  it("needs the second factor to be on, however short the session is", async () => {
+    const { page } = await configured();
+    expect(await visitNexa(page)).toBe(200);
+    await owner`update "user" set "twoFactorEnabled" = false where id = ${nexa.conta}`;
+    expect(await visitNexa(page)).toBe(401);
+    expect((await page.call("GET /eu")).status).toBe(401);
   });
 
   it("does not exist for anyone else: a normal session is not one that owes a second factor", async () => {

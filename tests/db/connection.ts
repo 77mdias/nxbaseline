@@ -24,11 +24,12 @@ export async function sandbox(run: (sql: Sql) => Promise<void>): Promise<void> {
   }
 }
 
-/** The address the app uses, with the same role as in production. */
-export function hyperdrive(role: "nx_app" | "nx_auth"): { connectionString: string } {
+/** The address the app uses, with the same role as in production. `settings` are the ones of the triggers in `setup.ts`. */
+export function hyperdrive(role: "nx_app" | "nx_auth", settings: Record<string, string> = {}): { connectionString: string } {
   const url = new URL(ownerUrl);
   url.username = role;
   url.password = role;
+  for (const [name, value] of Object.entries(settings)) url.searchParams.set(name, value);
   return { connectionString: url.href };
 }
 

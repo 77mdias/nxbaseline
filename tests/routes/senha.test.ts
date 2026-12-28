@@ -4,6 +4,7 @@ import { refusals } from "@/contracts/acesso";
 import { asAuth } from "../db/connection";
 import { makeArena, overlap, owner } from "../db/fixtures";
 import { createCode } from "@/server/auth/codes";
+import { keyedHash } from "@/server/auth/hash";
 import type { Tx } from "@/server/db";
 import { browser, env } from "./client";
 import { codeFor, mail, mailTo, otherThan } from "./mail";
@@ -124,7 +125,7 @@ describe("a new password with the code", () => {
       expect((await change(email, code, OTHER_PASSWORD)).body.erro).toEqual(refusals.tentativas);
     }
     // The count starts again at each error, so it never ends before the code does.
-    await owner`update tentativas_login set janela_inicio = janela_inicio - interval '14 minutes'`;
+    await owner`update tentativas_login set janela_inicio = janela_inicio - interval '14 minutes' where chave_hash = ${keyedHash(env, ["codigo", "recuperar", person.email])}`;
     expect((await change(person.email, code, OTHER_PASSWORD)).status).toBe(429);
   });
 

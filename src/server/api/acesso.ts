@@ -1,28 +1,38 @@
 import { isIP } from "node:net";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
+import * as z from "zod/mini";
 import {
   type AccessAnswer,
   type AccessRoute,
   emailChange,
   emailCodeRequest,
+  inviteAnswer,
+  inviteCodeRequest,
+  managerInviteAnswer,
   maskEmail,
+  newManager,
   newPasswordRequest,
+  personInvite,
   recoveryRequest,
   refusals,
   secondFactor,
   signIn,
 } from "@/contracts/acesso";
-import { countMessage, networkOf } from "../auth/attempts";
+import { countMessage, guarded, networkOf } from "../auth/attempts";
 import { dropCookies, giveSecondFactor, giveSession, readSession, secondFactorToken, sessionToken, toLink } from "../auth/session";
-import { type Db, withDb } from "../db";
+import { type Db, type Tx, withContext, withDb } from "../db";
 import { sendEmailTo } from "../email";
 import type { ApiEnv } from "../env";
 import { log } from "../log";
 import { Refusal } from "../refusal";
-import type { Entry } from "../services/acesso/conta";
+import { notifyManagers } from "../queues/aviso-gestor";
+import { checkOwnPassword, type Entry } from "../services/acesso/conta";
+import { acceptInvite, openInvite, prepareInviteCode } from "../services/acesso/convite";
 import { changeEmail, prepareEmailCode } from "../services/acesso/email";
 import { enter, findArena, leave } from "../services/acesso/entrar";
-import { emailChanged } from "../services/acesso/mensagens";
+import { inviteManager, invitePerson, listTeam, makeProvisional, personOfInvite, promote, removeManager } from "../services/acesso/equipe";
+import { emailChanged, managerInvite } from "../services/acesso/mensagens";
+import { inTurn } from "../services/acesso/regras";
 import { passSecondFactor } from "../services/acesso/segundo-fator";
 import { recover, replaceProvisional, sendRecoveryCode } from "../services/acesso/senha";
 import { requireRole } from "./access";
@@ -130,4 +140,97 @@ acesso.put("/eu/email", requireRole("conta"), limitByAddress, smallBody, async (
   if (antigo) later(c, "aviso_email_trocado", sendEmailTo(c.env, { to: antigo, ...emailChanged() }));
   await giveSession(c, sessao);
   return answer(c, "PUT /eu/email", { ok: true });
+});
+
+// ---- Invites --------------------------------------------------------------
+
+/** Where a screen opens an invite. The address is the one of the request, which is always ours. */
+const inviteLink = (c: Context, slug: string, token: string) => `${new URL(c.req.url).origin}/${slug}/convite/${token}`;
+
+acesso.get("/:arena/convites/:token", requireRole("publico"), limitByAddress, async (c) => {
+  const { arena, token } = c.req.param();
+  const invite = await onAccounts(c, (db) => openInvite(db, arena, token));
+  return answer(c, "GET /:arena/convites/:token", { arena: { slug: arena, nome: invite.arena.nome }, papel: invite.papel, telefone: invite.telefone });
+});
+
+acesso.post("/:arena/convites/:token/codigo", requireRole("publico"), limitByAddress, smallBody, async (c) => {
+  const { arena, token } = c.req.param();
+  const pedido = await readBody(c, inviteCodeRequest);
+  const sessao = pedido.email ? null : await readSession(c);
+  const link = inviteLink(c, arena, token);
+  const message = await onAccounts(c, async (db) =>
+    prepareInviteCode(db, c.env, await openInvite(db, arena, token), sessao, pedido, { ip: addressOf(c), link }),
+  );
+  later(c, "codigo_convite", sendEmailTo(c.env, message));
+  return answer(c, "POST /:arena/convites/:token/codigo", { enviado_para: maskEmail(message.to) });
+});
+
+acesso.post("/:arena/convites/:token", requireRole("publico"), limitByAddress, smallBody, async (c) => {
+  const { arena, token } = c.req.param();
+  const { invite, vinculo, sessao } = await onAccounts(c, async (db) => {
+    const open = await openInvite(db, arena, token);
+    const pedido = open.papel === "gestor" ? await readBody(c, managerInviteAnswer) : await readBody(c, inviteAnswer);
+    const who = pedido.como === "conta" ? await readSession(c) : null;
+    return { invite: open, ...(await acceptInvite(db, c.env, open, who, pedido, addressOf(c))) };
+  });
+  if (vinculo.papel === "gestor") {
+    const tell = async () => {
+      const pessoa = await inArena(c, invite.arena.id, (tx) => personOfInvite(tx, invite.hash));
+      if (pessoa) await notifyManagers(c.env, invite.arena.id, pessoa);
+    };
+    later(c, "aviso_gestor", tell());
+  }
+  await giveSession(c, sessao);
+  return answer(c, "POST /:arena/convites/:token", { vinculo });
+});
+
+// ---- What a manager does with the access of others ------------------------
+
+/** In the arena of the path, as the role that only sees that arena. */
+const inArena = <T>(c: Context<ApiEnv>, arenaId: string, run: (tx: Tx) => Promise<T>, readOnly = false) =>
+  withDb(c.env.DB_APP, (db) => inTurn(() => withContext(db, { arenaId, contaId: c.var.sessao?.contaId, readOnly }, run)));
+
+const asking = (c: Context<ApiEnv>) => ({ arenaId: c.var.acesso.arenaId, contaId: c.var.sessao.contaId });
+
+/** What is not an id is like the id of nobody: the answer is the one for a person who is not here. */
+const personId = (id: string) => (z.uuid().safeParse(id).success ? id : "00000000-0000-0000-0000-000000000000");
+
+acesso.post("/:arena/gestor/pessoas/:id/convite", requireRole("gestor"), smallBody, async (c) => {
+  const pedido = await readBody(c, personInvite);
+  const { arena, id } = c.req.param();
+  const { token, expira_em } = await inArena(c, c.var.acesso.arenaId, (tx) => invitePerson(tx, asking(c), personId(id), pedido));
+  return answer(c, "POST /:arena/gestor/pessoas/:id/convite", { link: inviteLink(c, arena, token), expira_em: expira_em.toISOString() });
+});
+
+acesso.post("/:arena/gestor/pessoas/:id/senha-provisoria", requireRole("gestor"), limitByAddress, async (c) => {
+  const id = personId(c.req.param("id"));
+  return answer(c, "POST /:arena/gestor/pessoas/:id/senha-provisoria", await inArena(c, c.var.acesso.arenaId, (tx) => makeProvisional(tx, id)));
+});
+
+acesso.get("/:arena/gestor/equipe", requireRole("gestor"), async (c) =>
+  answer(c, "GET /:arena/gestor/equipe", await inArena(c, c.var.acesso.arenaId, (tx) => listTeam(tx, c.var.sessao.contaId), true)),
+);
+
+acesso.post("/:arena/gestor/equipe", requireRole("gestor"), limitByAddress, smallBody, async (c) => {
+  const pedido = await readBody(c, newManager);
+  const who = asking(c);
+  await onAccounts(c, (db) => guarded(db, c.env, { parts: ["senha", who.contaId] }, addressOf(c), () => checkOwnPassword(db, who.contaId, pedido.senha)));
+
+  if (pedido.acao === "promover") {
+    const { eu } = await inArena(c, who.arenaId, (tx) => promote(tx, who, pedido.pessoa_id));
+    later(c, "aviso_gestor", notifyManagers(c.env, who.arenaId, pedido.pessoa_id, eu));
+  } else {
+    // Before anything is saved: past the limit, the invite that is open stays good.
+    await onAccounts(c, (db) => countMessage(db, c.env, [["email", pedido.email], ["conta", who.contaId]], addressOf(c)));
+    const { arena, token } = await inArena(c, who.arenaId, (tx) => inviteManager(tx, who, pedido));
+    // Here and not through the queue, which would keep the link and the address.
+    later(c, "convite_gestor", sendEmailTo(c.env, { to: pedido.email, ...managerInvite(arena, inviteLink(c, c.req.param("arena"), token)) }));
+  }
+  return answer(c, "POST /:arena/gestor/equipe", { ok: true });
+});
+
+acesso.delete("/:arena/gestor/equipe/:pessoa_id", requireRole("gestor"), async (c) => {
+  const id = personId(c.req.param("pessoa_id"));
+  await inArena(c, c.var.acesso.arenaId, (tx) => removeManager(tx, asking(c), id));
+  return answer(c, "DELETE /:arena/gestor/equipe/:pessoa_id", { ok: true });
 });
