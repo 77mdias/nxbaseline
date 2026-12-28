@@ -236,13 +236,26 @@ describe("the first manager, invited again by Nexa", () => {
     expect([await opens(one), await opens(two)]).toEqual([410, 200]);
   });
 
-  it("while the person accepts the one from before: they come in, and Nexa hears that the arena has had a manager", async () => {
+  describe("at the moment the person accepts the one from before (A-74)", () => {
     const email = `${randomUUID()}@exemplo.example`;
-    const codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
-    const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), () => again(email));
-    expect(accepted.status).toBe(200);
-    expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_teve_gestor } });
-    expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+    let codigo: string;
+    beforeEach(async () => {
+      codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+    });
+
+    it("invited first: the link from before no longer opens, and the new one is good", async () => {
+      const [invited, accepted] = await inLineFor(pessoa, () => again(email), () => accept(token, email, codigo));
+      expect([invited.status, accepted.status]).toEqual([200, 410]);
+      expect(await rolesOf(pessoa)).toEqual([]);
+      expect(await opens(email)).toBe(200);
+    });
+
+    it("accepted first: they come in, and Nexa hears that the arena has had a manager", async () => {
+      const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), () => again(email));
+      expect(accepted.status).toBe(200);
+      expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_teve_gestor } });
+      expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+    });
   });
 });
 
