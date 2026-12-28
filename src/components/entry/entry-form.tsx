@@ -65,7 +65,8 @@ export function EntryForm({ check, send, submit, sending, offline, confirm, wait
     flushSync(() => {
       setBusy(false);
       setErrors(campos ?? {});
-      if (!campos || !find()) setProblem(codigo === "sem_conexao" ? offline : mensagem);
+      // A refusal that is not only about the fields says what it is too.
+      if (codigo !== "validacao" || !find()) setProblem(codigo === "sem_conexao" ? offline : mensagem);
       if (signIn && codigo === "sem_sessao") {
         setProblem(NOTICES.sessao);
         setEnded(true);

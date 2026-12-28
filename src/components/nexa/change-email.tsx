@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type EMAIL_CHANGE_REASONS, lostEmailChange, secondFactor } from "@/contracts/acesso";
+import { type EMAIL_CHANGE_REASONS, lostEmailChange } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { orWait, sendAccess } from "@/lib/send-access";
 import { CodeField } from "../entry/code";
@@ -17,17 +17,13 @@ const REASONS: { value: (typeof EMAIL_CHANGE_REASONS)[number]; label: string }[]
   { value: "troca_nao_reconhecida", label: "Não reconhece uma troca" },
 ];
 
-/** The box is a promise of who is here to themselves: the API never hears of it. */
-function read({ conferi, ...fields }: Fields) {
-  const change = checkBody(lostEmailChange, fields);
-  // TODO: `codigo` moves into `lostEmailChange` together with the route.
-  const code = checkBody(secondFactor, { acao: "confirmar", codigo: fields.codigo });
-  const campos = {
-    ...change.campos,
-    ...(conferi ? {} : { conferi: "Confira quem é a pessoa antes de trocar." }),
-    ...code.campos,
-  };
-  return { campos: Object.keys(campos).length > 0 ? campos : undefined, pedido: { ...change.pedido, ...(code.pedido?.acao === "confirmar" && { codigo: code.pedido.codigo }) } };
+/** What the API only finds out after a right code, which is then spent all the same: no account, or an e-mail already used. */
+const SPENDS_CODE: ReadonlySet<string> = new Set(["nao_encontrado", "conflito"]);
+
+/** The box is a promise of who is here to themselves: the contract takes it out, and the API never hears of it. */
+function check(fields: Fields) {
+  const { campos } = checkBody(lostEmailChange, fields);
+  return fields.conferi ? campos : { ...campos, conferi: "Confira quem é a pessoa antes de trocar." };
 }
 
 /** Says nothing about the account, not even its name, and never sets a password. */
@@ -38,11 +34,13 @@ export function ChangeEmail() {
   const code = useRef<HTMLInputElement>(null);
 
   async function send(fields: Fields) {
-    const { refusal } = await sendAccess("POST /nexa/contas/trocar-email", read(fields).pedido);
+    const { refusal } = await sendAccess("POST /nexa/contas/trocar-email", checkBody(lostEmailChange, fields).pedido);
     if (refusal) {
-      // Each code is good once: the next try needs another, and everything else stays.
-      if (refusal.campos?.codigo && code.current) code.current.value = "";
-      return orWait(refusal);
+      const spent = SPENDS_CODE.has(refusal.codigo);
+      if ((spent || refusal.campos?.codigo) && code.current) code.current.value = "";
+      if (spent) return { ...refusal, campos: { codigo: "Este código já foi usado. Digite o próximo." } };
+      if (refusal.codigo !== "muitas_tentativas") return refusal;
+      return { ...refusal, mensagem: `${orWait(refusal).mensagem} A entrada desta conta no painel também fica fechada nesse tempo.` };
     }
     // Another form, empty: neither address stays on the screen.
     flushSync(() => setChanges(changes + 1));
@@ -60,7 +58,7 @@ export function ChangeEmail() {
       </Notice>
       <p className="ds-text-lede">Troque só depois de conferir quem é a pessoa.</p>
       <EntryForm
-        check={(fields) => read(fields).campos}
+        check={check}
         confirm={() =>
           ask({
             title: "Trocar o e-mail desta conta?",

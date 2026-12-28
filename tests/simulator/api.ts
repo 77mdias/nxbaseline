@@ -18,6 +18,7 @@ import type { ApiEnv } from "@/server/env";
  *            the second factor
  *   senha    anything; `errada` is refused, `repetida-1`, `curta-gestor` and `password1` are refused as a new one
  *   codigo   any six numbers but 000000, and 999999 when the ten minutes are over; `errado` as a reserve code
+ *   conta    to change its e-mail: ninguem@ has none, and deoutro@ belongs to another
  *   endereco `em-uso` is taken, and an organization that already exists has no room for another arena
  *   convite  aluno, telefone, gestor; anything else is not good any more
  */
@@ -117,7 +118,7 @@ routes.post("/2fa", async (c) => {
     return pedido.senha === "errada" ? refuse(c, refusal("senha_do_gestor")) : c.json(examples["POST /2fa"].respostas.ligar);
   }
   if (pedido.acao === "confirmar" && pedido.codigo === "999999") return refuse(c, NO_SESSION);
-  if (pedido.acao === "confirmar" && pedido.codigo === "000000") return refuse(c, refusal("codigo"));
+  if (pedido.acao === "confirmar" && pedido.codigo === "000000") return refuse(c, refusal("codigo_do_aplicativo"));
   if (pedido.acao === "usar_reserva" && pedido.codigo_reserva === "errado") return refuse(c, refusal("codigo_reserva"));
   signIn(c, "nexa");
   return c.json(examples["POST /2fa"].respostas.confirmado);
@@ -211,6 +212,15 @@ routes.patch("/nexa/arenas/:id", nexaOnly, async (c) => {
   if (!arena) return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não achamos esta arena." } });
   const { gestor, ...data } = pedido;
   return gestor && arena.teve_gestor ? refuse(c, refusal("ja_teve_gestor")) : c.json({ arena: { ...arena, ...data } });
+});
+
+routes.post("/nexa/contas/trocar-email", nexaOnly, async (c) => {
+  const { pedido, campos } = checkBody(contract.lostEmailChange, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.email_novo === pedido.email_atual) return refuse(c, invalid({ email_novo: "Use um e-mail diferente do atual." }));
+  if (pedido.codigo === "000000") return refuse(c, refusal("codigo_do_aplicativo"));
+  if (pedido.email_atual.startsWith("ninguem@")) return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não achamos conta com este e-mail." } });
+  return pedido.email_novo.startsWith("deoutro@") ? refuse(c, refusal("email_de_outra_conta")) : c.json({ ok: true });
 });
 
 export const api = createApi();
