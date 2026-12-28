@@ -111,6 +111,7 @@ O CI recusa:
 - rota de API sem `requireRole(...)` como primeiro passo;
 - página, arquivo público ou rota de API cujo primeiro nome falte em `src/contracts/reserved-names.ts`, porque poderia colidir com o endereço de uma arena;
 - tela que importe `src/server` ou recursos da Cloudflare;
+- arquivo público fora da lista `run_worker_first` do `wrangler.jsonc`, porque sairia sem os cabeçalhos de segurança;
 - migration que apague, renomeie ou troque tipo sem a linha `-- destrutiva: aprovada`;
 - tabela de arena sem RLS forçada, tabela global fora da lista e permissão a mais para o papel do app (`tests/db/catalog.ts`).
 
