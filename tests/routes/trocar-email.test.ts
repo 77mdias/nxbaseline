@@ -4,30 +4,35 @@ import { EMAIL_CHANGE_REASONS, refusals } from "@/contracts/acesso";
 import { createCode } from "@/server/auth/codes";
 import { asAuth, hyperdrive } from "../db/connection";
 import { makeArena, makeLink, makePerson as makeRecord, only, owner } from "../db/fixtures";
-import { type Browser, browser, env } from "./client";
+import { type Browser, browser, env, nexaBrowser, type Reply } from "./client";
 import { codeFor, mailTo } from "./mail";
-import { type Arena, emailOf, enter, makeNexa, makePerson, nexaSignedIn, OTHER_PASSWORD, PASSWORD, PASSWORD_HASH, type Person, sessionsOf, signedIn } from "./people";
+import { appCode, type Arena, emailOf, enter, freshCode, makeNexa, makePerson, nexaSignedIn, OTHER_PASSWORD, PASSWORD, PASSWORD_HASH, type Person, sessionsOf, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
 /* Nexa changes the e-mail of someone who lost it, or whose e-mail somebody else changed. It never sets a password. */
 
 let panel: Browser;
+let uri: string;
+let reserves: string[];
+/** The one that opened the session of `panel`. */
+let signedInWith: string;
 let nexa: Awaited<ReturnType<typeof makeNexa>>;
 let arena: Arena;
 let person: Person;
 let email: string;
 beforeEach(async () => {
   nexa = await makeNexa();
-  ({ page: panel } = await nexaSignedIn(nexa));
+  ({ page: panel, uri, reserves, code: signedInWith } = await nexaSignedIn(nexa));
   arena = await makeArena();
   person = await makePerson(arena);
   email = `nova-${randomUUID()}@exemplo.example`;
 });
 afterEach(() => void vi.restoreAllMocks());
 
-const change = (email_atual: string, email_novo = email, motivo: string = "perdeu_acesso", more: Partial<typeof env> = {}) =>
-  panel.call("POST /nexa/contas/trocar-email", { body: { email_atual, email_novo, motivo }, env: more });
+const changeWith = (codigo: string | undefined, email_atual = person.email, email_novo = email, motivo: string = "perdeu_acesso", more: Partial<typeof env> = {}) =>
+  panel.call("POST /nexa/contas/trocar-email", { body: { email_atual, email_novo, motivo, codigo }, env: more });
+const change = async (...[email_atual, email_novo, motivo]: [string, string?, string?]) => changeWith(await freshCode(nexa, uri), email_atual, email_novo, motivo);
 const askCode = (address: string) => browser().call("POST /senha/codigo", { body: { email: address } });
 const recover = (address: string, codigo: string, senha = OTHER_PASSWORD) => browser().call("POST /senha/nova", { body: { como: "codigo", email: address, codigo, senha } });
 const passwordOf = async (conta: string) => only(await owner<{ password: string | null }[]>`select password from account where "userId" = ${conta}`).password;
@@ -100,8 +105,13 @@ describe("changing a lost e-mail", () => {
     const page = await signedIn(person.email);
     await askCode(person.email);
     const messages = mailTo(person.email).length;
-    const broken = { DB_AUTH: hyperdrive("nx_auth", { "teste.falhar": write }) } as Partial<typeof env>;
-    expect((await change(person.email, email, "perdeu_acesso", broken)).status).toBe(500);
+    // Only the session of the person: checking the code opens and erases one too.
+    const [session] = await owner<{ id: string }[]>`select id from session where "userId" = ${person.conta}`;
+    const broken = { DB_AUTH: hyperdrive("nx_auth", { "teste.falhar": write === "session:DELETE" ? `${write}:${session?.id}` : write }) } as Partial<typeof env>;
+    const codigo = await freshCode(nexa, uri);
+    expect((await changeWith(codigo, person.email, email, "perdeu_acesso", broken)).status).toBe(500);
+    // It broke after the code, which stays spent.
+    expect((await changeWith(codigo)).body.erro).toEqual(refusals.codigo_do_aplicativo);
     expect(await emailOf(person.conta)).toBe(person.email);
     expect(await passwordOf(person.conta)).toBe(PASSWORD_HASH);
     expect((await page.call("GET /eu")).status).toBe(200);
@@ -138,5 +148,128 @@ describe("changing a lost e-mail", () => {
     expect(Object.keys((await change(person.email, email, "porque sim")).body.erro?.campos ?? {})).toEqual(["motivo"]);
     expect((await change(person.email, person.email)).body.erro?.campos).toEqual({ email_novo: "Use um e-mail diferente do atual." });
     expect(await passwordOf(person.conta)).toBe(PASSWORD_HASH);
+  });
+});
+
+/** Far from any code near this time. */
+const wrong = (index = 0) => appCode(uri, 50 + index);
+const waiting = async () => (await owner`select from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`).length;
+
+/** All that the change would touch, and what tells the person about it. */
+const everything = async ({ conta, email: address }: Person) => {
+  const [found] = await owner`
+    select u.email, a.password, (select jsonb_agg(s order by s.id) from session s where s."userId" = u.id) as sessoes,
+      (select jsonb_agg(v order by v.id) from verification v where v.conta_id = u.id) as codigos,
+      (select jsonb_agg(r order by r.id) from registros_acesso r where r.conta_id = u.id) as registros
+    from "user" u join account a on a."userId" = u.id where u.id = ${conta}`;
+  return { ...found, auditoria: await trail(conta), avisos: mailTo(address) };
+};
+
+describe("the code of the authenticator app (A-76)", () => {
+  let before: Awaited<ReturnType<typeof everything>>;
+  beforeEach(async () => {
+    await signedIn(person.email);
+    await askCode(person.email);
+    before = await everything(person);
+  });
+  const expectRefused = async ({ status, body }: Reply) => {
+    expect({ status, erro: body.erro }).toEqual({ status: 400, erro: refusals.codigo_do_aplicativo });
+    expect(await everything(person)).toEqual(before);
+  };
+  it("is asked for, and a reserve code does not stand in for it", async () => {
+    // There is something to lose in all of these tests.
+    expect(before).toMatchObject({ sessoes: [{}], codigos: [{}], avisos: [{}] });
+    for (const codigo of [undefined, "", reserves[0]]) {
+      const { status, body } = await changeWith(codigo);
+      expect({ status, campos: body.erro?.campos }).toEqual({ status: 400, campos: { codigo: "O código tem 6 números." } });
+    }
+    expect(await everything(person)).toEqual(before);
+  });
+
+  it("changes nothing when it is wrong, or of another account of Nexa", async () => {
+    await expectRefused(await changeWith(wrong()));
+    const other = await nexaSignedIn(await makeNexa());
+    await expectRefused(await changeWith(appCode(other.uri, 1)));
+    expect((await changeWith(appCode(uri, 1))).status).toBe(200);
+  });
+
+  it("is not the one that has just opened the session", async () => {
+    await expectRefused(await changeWith(signedInWith));
+    expect((await changeWith(appCode(uri, 1))).status).toBe(200);
+  });
+
+  it("is good for one change, and not to sign in after it", async () => {
+    const other = await makePerson(arena);
+    const codigo = appCode(uri, 1);
+    expect((await changeWith(codigo, other.email)).status).toBe(200);
+    await expectRefused(await changeWith(codigo));
+    const page = nexaBrowser();
+    await enter(page, nexa.email, PASSWORD);
+    expect((await page.call("POST /2fa", { body: { acao: "confirmar", codigo } })).body.erro).toEqual(refusals.codigo_do_aplicativo);
+  });
+
+  it("stays spent when the change is refused", async () => {
+    const other = await makePerson(arena);
+    const codigo = appCode(uri, 1);
+    expect((await changeWith(codigo, person.email, other.email)).body.erro).toEqual(refusals.email_de_outra_conta);
+    await expectRefused(await changeWith(codigo));
+  });
+
+  it("lets only one of two at the same moment go on", async () => {
+    const other = await makePerson(arena);
+    const codigo = appCode(uri, 1);
+    let answers: Promise<Reply>[] = [];
+    await owner.begin(async (tx) => {
+      await tx`select from "user" where id = ${nexa.conta} for no key update`;
+      answers = [changeWith(codigo), changeWith(codigo, other.email, `outra-${email}`)];
+      await expect.poll(waiting, { timeout: 20_000 }).toBe(2);
+    });
+    const [one, two] = await Promise.all(answers);
+    expect([one?.status, two?.status].toSorted()).toEqual([200, 400]);
+    expect((one?.status === 400 ? one : two)?.body.erro).toEqual(refusals.codigo_do_aplicativo);
+    const changed = [(await emailOf(person.conta)) !== person.email, (await emailOf(other.conta)) !== other.email];
+    expect(changed).toEqual([one?.status === 200, two?.status === 200]);
+  });
+
+  it("comes before the e-mail: when it is wrong, nobody learns which accounts exist", async () => {
+    const other = await makePerson(arena);
+    const cases = [[person.email], [`${randomUUID()}@exemplo.example`], [nexa.email], [person.email, other.email]] as const;
+    const answers = [];
+    for (const [index, [current, next]] of cases.entries()) {
+      const { status, body, headers } = await changeWith(wrong(index), current, next);
+      answers.push({ status, body, headers: [...headers] });
+    }
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+    expect(answers[0]).toMatchObject({ status: 400, body: { erro: refusals.codigo_do_aplicativo } });
+    expect(await everything(person)).toEqual(before);
+  });
+
+  it.each(["here", "at the sign-in"])("closes after 5 errors %s, for the right one too, and in both places", async (where) => {
+    const page = nexaBrowser();
+    await enter(page, nexa.email, PASSWORD);
+    const confirm = (codigo: string) => page.call("POST /2fa", { body: { acao: "confirmar", codigo } });
+    for (let time = 0; time < 5; time++) {
+      const { body } = await (where === "here" ? changeWith(wrong(time)) : confirm(wrong(time)));
+      expect(body.erro).toEqual(refusals.codigo_do_aplicativo);
+    }
+    const codigo = appCode(uri, 1);
+    for (const { status, body, headers } of [await changeWith(codigo), await confirm(codigo)]) {
+      expect({ status, erro: body.erro }).toEqual({ status: 429, erro: refusals.tentativas });
+      expect(Number(headers.get("Retry-After"))).toBeGreaterThan(14 * 60);
+    }
+    expect(await everything(person)).toEqual(before);
+  });
+
+  it("does not count when it is right, and leaves every session of whoever asked open", async () => {
+    const elsewhere = nexaBrowser();
+    await enter(elsewhere, nexa.email, PASSWORD);
+    expect((await elsewhere.call("POST /2fa", { body: { acao: "usar_reserva", codigo_reserva: reserves[0] } })).status).toBe(200);
+    const sessions = await sessionsOf(nexa.conta);
+    expect(sessions).toHaveLength(2);
+    // More than the limit of errors.
+    for (let time = 0; time < 6; time++) expect((await change(`${randomUUID()}@exemplo.example`)).body.erro).toEqual(NO_ACCOUNT);
+    expect((await change(person.email)).status).toBe(200);
+    expect(await sessionsOf(nexa.conta)).toEqual(sessions);
+    for (const page of [panel, elsewhere]) expect((await page.call("GET /nexa/arenas")).status).toBe(200);
   });
 });

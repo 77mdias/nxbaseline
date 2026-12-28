@@ -63,9 +63,16 @@ export async function nexaSignedIn(nexa: { email: string }) {
   await enter(page, nexa.email, PASSWORD);
   const { body } = await page.call("POST /2fa", { body: { acao: "ligar", senha: PASSWORD } });
   const { uri, codigos_reserva: reserves } = body as unknown as { uri: string; codigos_reserva: string[] };
-  const { status } = await page.call("POST /2fa", { body: { acao: "confirmar", codigo: appCode(uri) } });
+  const code = appCode(uri);
+  const { status } = await page.call("POST /2fa", { body: { acao: "confirmar", codigo: code } });
   if (status !== 200) throw new Error("the second factor was refused");
-  return { page, uri, reserves };
+  return { page, uri, reserves, code };
+}
+
+/** A code of the app that is good now, as if the ones used before were from some minutes ago. */
+export async function freshCode(nexa: { conta: string }, uri: string): Promise<string> {
+  await owner`delete from verification where conta_id = ${nexa.conta}`;
+  return appCode(uri);
 }
 
 /** `to` with the same cookies as `from`, as if someone had copied them. */
