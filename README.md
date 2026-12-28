@@ -33,6 +33,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `./wt-run.sh --no-secrets -- pnpm db:migrate` · `pnpm db:rollback` | Aplica as migrations · desfaz a última |
 | `./wt-run.sh --no-secrets -- pnpm db:seed` | Dados de exemplo e senha local dos papéis do banco. O `compose` já roda ao subir; recusa banco de outra máquina |
 | `pnpm db:role-passwords` · `pnpm db:nexa-account` | Para quem administra um banco de verdade: primeira senha dos papéis · conta da Nexa |
+| `pnpm app:setup homologacao` | Para quem administra as contas: cria o que falta da homologação no Neon, na Cloudflare e no GitHub |
 
 ## Onde fica cada coisa
 
@@ -82,19 +83,29 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 
 ## Publicar o app
 
-Ainda não há homologação nem produção: faltam os recursos na Cloudflare e no Neon, e o `wrangler.jsonc` marca com `PENDENTE` o que não existe. A publicação recusa enquanto houver um.
+O `wrangler.jsonc` declara dois ambientes e marca com `PENDENTE` o id do que ainda não existe. A publicação recusa enquanto houver um.
+
+| | Homologação | Produção |
+|---|---|---|
+| Endereços | `nxbaseline-hml.wdias.tech`, `nxbaseline-nexa-hml.wdias.tech` | `nxbaseline-nexa.wdias.tech` |
+| Dados | só inventados | reais |
+| E-mail | só para a lista do segredo `EMAIL_PERMITIDOS`, comparada pelo endereço inteiro. Sem a lista, nada sai e a saúde falha | para qualquer pessoa. A publicação recusa a lista |
+| Buscadores | `X-Robots-Tag: noindex, nofollow` em toda resposta | livres |
+| Aprovação | não pede | exige revisor no GitHub, sem atalho para administrador |
+
+`pnpm app:setup homologacao` cria o que falta: projeto no Neon, migrations, Hyperdrives, filas, segredos do Worker e o ambiente do GitHub. Precisa de login feito no `wrangler`, no `gh` e no Neon, pergunta o que só uma pessoa sabe e não mostra nem guarda segredo. Rodar de novo não refaz o que existe. `pnpm app:setup homologacao emails` troca a lista de quem recebe e-mail. No fim, os dois ids que ele escreve no `wrangler.jsonc` entram na `main` por PR.
 
 Em *Actions* → *deploy* → *Run workflow*, na `main`, escolha o ambiente. **Ensaio** vem marcado: faz tudo que não grava nem publica e diz o que faria. Só um roda por vez, e só com o `ci` daquele commit verde.
 
 A ordem é banco antes do código, e para no primeiro erro:
 
-1. Recusa Hyperdrive pendente, migration destrutiva sem aprovação e segredo que falta no Worker.
+1. Recusa Hyperdrive pendente, migration destrutiva sem aprovação, segredo que falta no Worker e, em produção, build com `[contato a confirmar]`.
 2. Aplica as migrations. Se uma falha, o Worker não é tocado.
-3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, dono sem `BYPASSRLS`.
-4. Publica e espera `/api/saude` responder 200 quatro vezes seguidas em cada endereço.
+3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, `nx_nexa` com login, dono sem `BYPASSRLS`.
+4. Publica e espera `/api/saude` responder 200 três vezes seguidas em cada endereço. A versão anterior ainda responde por até um minuto, então a pergunta leva o id da nova no cabeçalho `X-Versao`: outra versão responde 503, sem dizer qual é.
 5. Sem isso, volta para a versão que estava no ar e termina com erro. O banco não volta.
 
-Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DATABASE_URL_OWNER` (com `sslmode=verify-full`), `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`. Os segredos do app ficam no Worker: `pnpm exec wrangler secret put <nome> --name <worker>` pergunta o valor sem mostrar.
+Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DATABASE_URL_OWNER` (com `sslmode=verify-full`), `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`. O `app:setup` já faz isso na homologação. Os segredos do app ficam no Worker: `pnpm exec wrangler secret put <nome> --name <worker>` pergunta o valor sem mostrar.
 
 **O endereço da landing.** `nxbaseline.wdias.tech` ainda é do Worker `nxbaseline`. Em produção, o app se chama `nxbaseline-app` e estreia em `nxbaseline-nexa.wdias.tech`. A troca é um PR à parte, que põe o endereço em `producao` e apaga `wrangler.site.jsonc` e `src/site.ts`. Antes dela, o app precisa receber sozinho o pedido de demonstração, que hoje depende do destinatário e dos limites da landing. Uma trava do CI impede o mesmo endereço nos dois arquivos: fora de um terminal, o wrangler tira o domínio do outro Worker sem perguntar, e a volta não o devolve.
 

@@ -32,7 +32,7 @@ const SECONDS_BETWEEN_CHECKS = 5;
 /** One good answer may come from the only place that has the new version so far. */
 const CHECKS_IN_A_ROW = 3;
 
-function run(command: string, args: string[], env: Record<string, string | undefined>): Result {
+export function run(command: string, args: string[], env: Record<string, string | undefined>): Result {
   const { status, stdout, stderr } = spawnSync(resolve("node_modules/.bin", command), args, {
     encoding: "utf8",
     env: { ...process.env, ...env },
@@ -188,7 +188,7 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
   pnpm exec wrangler rollback ${previous} --name ${name}`);
 }
 
-async function checkDatabase(owner: string): Promise<string[]> {
+export async function checkDatabase(owner: string): Promise<string[]> {
   const client = postgres(owner, { max: 1, connect_timeout: 30, onnotice: () => {} });
   try {
     return await catalogViolations(client, "public");
