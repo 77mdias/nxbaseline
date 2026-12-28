@@ -43,6 +43,14 @@ jobs:
           branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/$AMBIENTE/deployment-branch-policies" \
             --jq '[.branch_policies[].name] | join(",")' 2>/dev/null) || branches=
           [ "$branches" = main ] || stop "O ambiente $AMBIENTE não existe no GitHub, ou não está liberado só para a main."
+          # Production also waits for a person, whom nobody skips. An answer that does not come counts as a no.
+          # GitHub returns `can_admins_bypass`, but its documentation does not mention it (seen in 2026-12).
+          if [ "$AMBIENTE" = producao ]; then
+            closed=$(gh api "repos/$GITHUB_REPOSITORY/environments/$AMBIENTE" \
+              --jq '([.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0) and .can_admins_bypass == false' \
+              2>/dev/null) || closed=
+            [ "$closed" = true ] || stop "O ambiente producao precisa exigir um revisor e não deixar administrador pular as regras."
+          fi
 
   publicar:
     needs: conferir

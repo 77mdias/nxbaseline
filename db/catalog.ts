@@ -158,6 +158,11 @@ export async function catalogViolations(sql: postgres.ISql, schema: string): Pro
     from pg_roles where rolname = any (${APP_ROLES}) and (rolbypassrls or rolsuper or rolreplication)
 
     union all
+    -- Only nx_auth reaches it, with "set local role". Signing in with it would skip the session and the second factor.
+    select rolname || ': pode fazer login'
+    from pg_roles where rolname = 'nx_nexa' and rolcanlogin
+
+    union all
     -- Whoever belongs to another role can become it, with all it reaches: the owner, or the group of a cloud provider.
     select r.rolname || ': faz parte de outro papel'
     from pg_auth_members m

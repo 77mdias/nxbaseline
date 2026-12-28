@@ -74,6 +74,7 @@ it("catches each broken rule", async () => {
       grant create on schema prova to nx_auth;
       create function prova.arena_por_slug(text) returns bigint language sql security definer return 1;
       create role grupo_de_prova;
+      alter role nx_nexa login;
       grant grupo_de_prova to nx_app;
       grant nx_nexa to nx_auth with admin option;
       alter table prova.contatos owner to grupo_de_prova;
@@ -97,6 +98,7 @@ it("catches each broken rule", async () => {
       "nx_auth: faz parte de outro papel",
       "nx_auth: pode criar no banco, nem que seja temporário",
       "nx_nexa: pode criar no banco, nem que seja temporário",
+      "nx_nexa: pode fazer login",
       "pessoas: tem arena_id sem RLS forçada",
       "quadras: a política aberta não confere a arena",
       "quadras: a política metade não confere a arena",

@@ -1,5 +1,6 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { dirname } from "node:path";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { unstable_readConfig as readConfig } from "wrangler";
@@ -60,6 +61,17 @@ function withMigration(sql: string): string {
   return dir;
 }
 
+/** A build with only these files. */
+function withBuild(files: Record<string, string>): string {
+  const dir = mkdtempSync(`${tmpdir()}/build-`);
+  temporary.push(dir);
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(dirname(`${dir}/${file}`), { recursive: true });
+    writeFileSync(`${dir}/${file}`, content);
+  }
+  return dir;
+}
+
 const config = {
   targetEnvironment: "homologacao",
   name: "app-de-prova",
@@ -117,14 +129,14 @@ function cloudflare({ secrets = config.secrets.required, deploys = true, goesBac
   return { outside, calls, waited: () => waited };
 }
 
-type Attempt = { owner?: string; publish?: boolean; migrations?: string; config?: Parameters<typeof deploy>[0]["config"] };
+type Attempt = { owner?: string; publish?: boolean; migrations?: string; build?: string; config?: Parameters<typeof deploy>[0]["config"] };
 
 /** Runs a deploy and returns what happened. Whatever it was, no part of the address of the database may show. */
 async function attempt({ owner = urls.ready, publish = true, ...target }: Attempt = {}, world: World = {}) {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const { outside, calls, waited } = cloudflare(world);
   let error = "";
-  await deploy({ config, owner, publish, ...target }, outside).catch((thrown: Error) => (error = thrown.message));
+  await deploy({ config, owner, publish, build: "public", ...target }, outside).catch((thrown: Error) => (error = thrown.message));
   const output = log.mock.calls.join("\n");
   log.mockRestore();
   for (const hidden of [OWNER, PASSWORD, "127.0.0.1", "postgres://", "pessoa@example.com"]) expect(output + error).not.toContain(hidden);
@@ -185,6 +197,24 @@ describe("the code stays as it was", () => {
     expect((await empty`select to_regclass('schema_migrations') as tabela`)[0]?.tabela).toBeNull();
   });
 
+  it("when the build for production still has a contact to fill in", async () => {
+    const production = { ...config, targetEnvironment: "producao" };
+    for (const file of ["server/ssr/entrar.js", "client/_next/static/entrar.js"]) {
+      const build = withBuild({ "server/index.js": "export {}", [file]: 'const contato="[contato a confirmar]"' });
+      const { error, calls } = await attempt({ config: production, build });
+      expect(error).toBe('falta trocar "[contato a confirmar]" pelo contato de verdade, no texto das telas. O banco e o Worker não foram tocados.');
+      expect(calls).toEqual([]);
+
+      const rehearsal = await attempt({ config: production, build, publish: false });
+      expect([rehearsal.error, rehearsal.output]).toEqual(["", expect.stringContaining('Aviso: falta trocar "[contato a confirmar]"')]);
+      const staging = await attempt({ build });
+      expect([staging.error, staging.output]).toEqual(["", expect.stringContaining('Aviso: falta trocar "[contato a confirmar]"')]);
+    }
+    const finished = withBuild({ "server/index.js": "export {}", "server/index.js.map": "[contato a confirmar]" });
+    const { error, output } = await attempt({ config: production, build: finished });
+    expect([error, output]).toEqual(["", expect.not.stringContaining("Aviso")]);
+  });
+
   it("when production has the list of addresses of staging", async () => {
     const { error, calls } = await attempt({}, { secrets: [...config.secrets.required, "EMAIL_PERMITIDOS"] });
     expect(error).toContain("tem EMAIL_PERMITIDOS, que só existe em homologação");
@@ -233,6 +263,7 @@ describe("a database too open stops the deploy", () => {
       "nx_auth: pode criar no banco, nem que seja temporário",
     ],
     ["BYPASSRLS", "alter role nx_auth bypassrls", "alter role nx_auth nobypassrls", "nx_auth: papel do app ignora a RLS"],
+    ["a sign-in for nx_nexa", "alter role nx_nexa login", "alter role nx_nexa nologin", "nx_nexa: pode fazer login"],
     ["superuser", "alter role nx_app superuser", "alter role nx_app nosuperuser", "nx_app: papel do app ignora a RLS"],
     ["another role", "grant pg_read_all_data to nx_app", "revoke pg_read_all_data from nx_app", "nx_app: faz parte de outro papel"],
     [

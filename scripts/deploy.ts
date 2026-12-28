@@ -7,7 +7,7 @@
  * the workflow is public: nothing here may print the address of the database, nor what is stored in it.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
@@ -23,9 +23,11 @@ type Config = {
   hyperdrive: { binding: string; id?: string }[];
   secrets?: { required?: string[] };
 };
-type Target = { config: Config; owner: string; publish: boolean; migrations?: string };
+type Target = { config: Config; owner: string; publish: boolean; migrations?: string; build?: string };
 type Result = { ok: boolean; stdout: string; stderr: string };
 
+/** Stands in the screens for the contact of the support, until someone writes the real one. */
+const PLACEHOLDER = "[contato a confirmar]";
 const SECONDS_BETWEEN_CHECKS = 5;
 /** One good answer may come from the only place that has the new version so far. */
 const CHECKS_IN_A_ROW = 3;
@@ -66,7 +68,7 @@ export function builtConfig(environment: string): Config {
 }
 
 export async function deploy(target: Target, { wrangler, get, wait }: Outside = outside): Promise<void> {
-  const { config, owner, publish, migrations = "db/migrations" } = target;
+  const { config, owner, publish, migrations = "db/migrations", build = "dist" } = target;
   const { name = "" } = config;
   const hosts = (config.routes ?? []).map((route) => (typeof route === "string" ? route : route.pattern));
   const clean = (text: string) =>
@@ -79,6 +81,16 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
   const unapproved = unapprovedMigrations(migrations);
   if (unapproved.length > 0) {
     throw new Error(`apaga, renomeia ou troca tipo sem a linha "-- destrutiva: aprovada": ${unapproved.join(", ")}.`);
+  }
+
+  // In what is ready, server and browser, because that is what people get. Source maps repeat the code and its comments.
+  const unfinished = readdirSync(build, { recursive: true, encoding: "utf8", withFileTypes: true })
+    .filter((file) => file.isFile() && !file.name.endsWith(".map"))
+    .some((file) => readFileSync(resolve(file.parentPath, file.name)).includes(PLACEHOLDER));
+  if (unfinished) {
+    const problem = `falta trocar "${PLACEHOLDER}" pelo contato de verdade, no texto das telas.`;
+    if (publish && config.targetEnvironment === "producao") throw new Error(`${problem} O banco e o Worker não foram tocados.`);
+    console.log(`Aviso: ${problem} Assim, a publicação em produção é recusada.`);
   }
 
   // `rollback`, `deployments` and `secret` do not read the configuration of the build: without the name, they would
