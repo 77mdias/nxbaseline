@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/(sales)/page";
 import PrivacyPage from "@/app/(sales)/privacidade/page";
+import { ContactForm } from "@/components/sales/contact-form";
 import { DrawStrokes } from "@/components/sales/draw-strokes";
 import { PixDemo } from "@/components/sales/pix-demo";
 import { Score } from "@/components/sales/score";
@@ -58,6 +59,17 @@ it("without JavaScript, the landing shows the number and how the demonstration e
   document.body.innerHTML = renderToString(<HomePage />);
   for (const text of ["24.750", "R$ 25.000", "Liberada", "Marina pagou."]) expect(document.body.textContent).toContain(text);
   expect(document.querySelector<HTMLButtonElement>("form [type=submit]")?.disabled).toBe(true);
+});
+
+it("says how to write to us only when the form cannot work", () => {
+  const notice = /<noscript>(.*?)<\/noscript>/.exec(renderToString(<HomePage />))?.[1] ?? "";
+  expect(notice).toContain('href="mailto:jean.77mdiasdev@gmail.com"');
+  expect(notice.replaceAll(/<[^>]*>/g, "")).toBe(
+    "Este formulário precisa do JavaScript ligado no navegador. Se preferir, escreva para jean.77mdiasdev@gmail.com.",
+  );
+  const { container } = render(<ContactForm />);
+  expect(container.textContent).toContain("Pedir contato");
+  expect(container.textContent).not.toContain("precisa do JavaScript");
 });
 
 it("the date of publication is one whole text, which the publish command looks for", () => {

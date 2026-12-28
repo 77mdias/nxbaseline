@@ -5,6 +5,8 @@
 export const HOME_PAGE = "/";
 export const PRIVACY_PAGE = "/privacidade";
 
+export const EMAIL = "jean.77mdiasdev@gmail.com";
+
 /** The bands of the landing that the menu and the footer point to. */
 export const SECTIONS = [
   { id: "pix", label: "Pix na hora" },

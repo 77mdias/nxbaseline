@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-
-const EMAIL = "jean.77mdiasdev@gmail.com";
+import { EMAIL } from "./links";
 
 /** The approved text of version landing-2026-12-v1, word for word. Any change to it needs a new version. */
 export const POLICY: { id: string; title: string; body: ReactNode }[] = [

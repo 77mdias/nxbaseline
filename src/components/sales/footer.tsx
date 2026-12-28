@@ -1,5 +1,5 @@
 import { Logo } from "../ui/logo";
-import { PRIVACY_PAGE, SECTIONS } from "./links";
+import { EMAIL, PRIVACY_PAGE, SECTIONS } from "./links";
 
 export function Footer() {
   return (
@@ -12,7 +12,7 @@ export function Footer() {
           <br />
           CNPJ 61.750.284/0001-28, Presidente Prudente/SP
         </p>
-        <a href="mailto:jean.77mdiasdev@gmail.com">jean.77mdiasdev@gmail.com</a>
+        <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
       </div>
       <div>
         {SECTIONS.map(({ id, label }) => (

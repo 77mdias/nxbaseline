@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { checkDemoRequest, type DemoRequestBody, MAX_LENGTH, UFS } from "@/contracts/demonstracao";
 import { Button } from "../ui/button";
 import { RadioField, SelectField, TextField } from "../ui/field";
-import { PRIVACY_PAGE } from "./links";
+import { EMAIL, PRIVACY_PAGE } from "./links";
 import { UnderConstruction } from "./notes";
 import { sendRequest } from "./send-request";
 import { useHydrated } from "./use-hydrated";
@@ -188,6 +188,12 @@ export function ContactForm() {
           {PROBLEMS[problem]}
         </p>
       )}
+      <noscript>
+        <p className="mt-5 text-night">
+          Este formulário precisa do JavaScript ligado no navegador. Se preferir, escreva para{" "}
+          <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.
+        </p>
+      </noscript>
       <div className="send">
         <Button disabled={!ready} ref={button} sending={state === "sending"} type="submit" variant="ink">
           Pedir contato
