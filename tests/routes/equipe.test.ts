@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INVITE_DAYS, provisionalRefusal, refusals } from "@/contracts/acesso";
-import { makeAccount, makeArena, makeLink, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
+import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, deliver, queued } from "./client";
 import { codeFor, mailTo } from "./mail";
-import { ageSessions, type Arena, enter, makePerson, OTHER_PASSWORD, PASSWORD, type Person, setPassword, signedIn } from "./people";
+import { ageSessions, type Arena, enter, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, setPassword, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -213,6 +213,36 @@ describe("taking a manager away", () => {
     // The invite of a student has nothing to do with it.
     expect(await owner`select from convites where pessoa_id = ${student2} and anulado_em is null`).toHaveLength(1);
     expect((await trail()).at(-1)).toEqual(["gestor_removido", manager.pessoa]);
+  });
+
+  it("voids only the invite of who was only invited: link and code stop, and the ones of others go on", async () => {
+    const [wrong, right] = [someone(), someone()];
+    await inviteManager(wrong);
+    await inviteManager(right);
+    const [wrongToken, rightToken] = [wrong, right].map((address) => tokenIn(mailTo(address)[0]?.text));
+    const stranger = browser();
+    await stranger.call("POST /:arena/convites/:token/codigo", { params: params({ token: wrongToken ?? "" }), body: { email: wrong } });
+    const invited = only(await owner<{ id: string }[]>`select id from pessoas where email_contato = ${wrong}`).id;
+
+    expect((await remove(invited)).body).toEqual({ ok: true });
+    expect([await see(wrongToken), await see(rightToken)]).toEqual([410, 200]);
+    const body = { como: "email", email: wrong, codigo: codeFor(wrong), senha: PASSWORD, termos: true, maior_de_18: true };
+    expect((await stranger.call("POST /:arena/convites/:token", { params: params({ token: wrongToken ?? "" }), body })).body.erro).toEqual(refusals.convite);
+    expect((await team()).body.convites).toMatchObject([{ email: right }]);
+    expect((await trail()).at(-1)).toEqual(["convite_gestor_cancelado", manager.pessoa]);
+    expect((await remove(invited)).status).toBe(404);
+    expect((await trail()).filter(([acao]) => acao === "convite_gestor_cancelado")).toHaveLength(1);
+  });
+
+  it("does not reach the invite of a manager in another arena, nor the one of a student", async () => {
+    const other = await makeArena();
+    const theirs = await makeRecord(other, somePhone());
+    const token = await makeToken(other, theirs, "gestor");
+    const pupil = await makeRecord(arena, somePhone());
+    await invite(pupil);
+    for (const id of [theirs, pupil]) expect((await remove(id)).status).toBe(404);
+    expect(await owner`select from convites where token_hash = ${hashOf(token)} and anulado_em is null`).toHaveLength(1);
+    expect(await owner`select from convites where pessoa_id = ${pupil} and anulado_em is null`).toHaveLength(1);
   });
 
   it("never takes oneself, and answers 404 for who is not one", async () => {

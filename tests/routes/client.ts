@@ -37,7 +37,8 @@ type Options = { body?: unknown; origin?: string | null; env?: Partial<Env>; par
 
 export type Reply = { status: number; body: Record<string, unknown> & Partial<ErrorBody>; headers: Headers; cookies: string[] };
 
-const someAddress = () => `2001:db8::${randomBytes(6).toString("hex").match(/.{4}/g)?.join(":")}`;
+/** Each one from another customer: the first four groups differ. */
+const someAddress = () => `2001:db8:${randomBytes(4).toString("hex").match(/.{4}/g)?.join(":")}::1`;
 
 /** A browser: keeps the cookies it gets, and sends the origin of the page. Each one has its own address. */
 export function browser(ip = someAddress()) {

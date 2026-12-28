@@ -1,10 +1,11 @@
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refusals } from "@/contracts/acesso";
-import { hyperdrive } from "../db/connection";
-import { makeArena, owner } from "../db/fixtures";
-import { type Browser, env } from "./client";
-import { type Arena, makePerson, PASSWORD, type Person, signedIn } from "./people";
+import { createCode } from "@/server/auth/codes";
+import { asAuth, hyperdrive } from "../db/connection";
+import { hashOf, makeArena, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
+import { type Browser, browser, env } from "./client";
+import { type Arena, makePerson, makeToken, PASSWORD, type Person, signedIn } from "./people";
 
 /*
  * Two managers at the same moment, each with a connection, by the routes (A-51). The first request stops right before it
@@ -30,11 +31,19 @@ const rolesOf = async (pessoa: string) =>
   (await owner<{ papel: string }[]>`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`).map(({ papel }) => papel);
 const managers = async () => (await owner`select from vinculos where arena_id = ${arena.id} and papel = 'gestor' and situacao = 'ativo'`).length;
 
+const accept = (token: string, email: string, codigo: string, more = {}) =>
+  browser().call("POST /:arena/convites/:token", {
+    params: { arena: arena.slug, token },
+    body: { como: "email", email, codigo, senha: PASSWORD, termos: true, maior_de_18: true },
+    env: more,
+  });
+
 /** Runs both, with `one` still open when `two` starts to wait for it. */
 async function inOrder<T>(one: (slow: object) => Promise<T>, two: () => Promise<T>): Promise<[T, T]> {
   const key = randomInt(1, 2 ** 31);
-  // Every change of a manager ends by writing the trail.
-  const slow = { DB_APP: hyperdrive("nx_app", { "teste.esperar": "auditoria:INSERT", "teste.trava": String(key) }) };
+  // Every change of a manager writes the trail when it already holds everything it needs.
+  const stop = { "teste.esperar": "auditoria:INSERT", "teste.trava": String(key) };
+  const slow = { DB_APP: hyperdrive("nx_app", stop), DB_AUTH: hyperdrive("nx_auth", stop) };
   const stopped = () => owner<{ pid: number }[]>`select pid from pg_locks where locktype = 'advisory' and objid = ${key} and not granted`;
   const answers: Promise<T>[] = [];
   await owner.begin(async (tx) => {
@@ -81,12 +90,45 @@ describe("two managers who remove each other", () => {
   });
 });
 
+describe("voiding the invite of a manager while the person accepts it", () => {
+  let email: string;
+  let token: string;
+  let codigo: string;
+  let pessoa: string;
+  // With the role they had before still there, inactive, both sides reach for the same link.
+  const prepare = async (before: "never came in" | "was a manager") => {
+    pessoa = before === "never came in" ? await makeRecord(arena, somePhone()) : (await makePerson(arena, "gestor")).pessoa;
+    await owner`update vinculos set situacao = 'inativo' where pessoa_id = ${pessoa}`;
+    token = await makeToken(arena, pessoa, "gestor");
+    email = `${randomUUID()}@exemplo.example`;
+    codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), email], null));
+  };
+  const outcome = async () =>
+    only(await owner`select aceito_em is not null as aceito, anulado_em is not null as anulado from convites where token_hash = ${hashOf(token)}`);
+
+  it.each(["never came in", "was a manager"] as const)("accepted first: the invite is no longer open (%s)", async (before) => {
+    await prepare(before);
+    const [accepted, voided] = await inOrder((slow) => accept(token, email, codigo, slow), () => remove(page(0), pessoa));
+    expect([accepted.status, voided.status]).toEqual([200, 404]);
+    expect(await outcome()).toEqual({ aceito: true, anulado: false });
+    expect(await rolesOf(pessoa)).toEqual(["gestor"]);
+  });
+
+  it.each(["never came in", "was a manager"] as const)("voided first: nobody comes in (%s)", async (before) => {
+    await prepare(before);
+    const [voided, accepted] = await inOrder((slow) => remove(page(0), pessoa, slow), () => accept(token, email, codigo));
+    expect([voided.status, accepted.status]).toEqual([200, 410]);
+    expect(await outcome()).toEqual({ aceito: false, anulado: true });
+    expect(await rolesOf(pessoa)).toEqual([]);
+    expect(await owner`select from "user" where email = ${email}`).toHaveLength(0);
+  });
+});
+
 describe("a removed manager", () => {
   it("cannot finish a promotion that was waiting", async () => {
     const student = await makePerson(arena);
     const [removed, promoted] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => promote(page(1), student.pessoa));
     expect([removed.status, promoted.status]).toEqual([200, 403]);
     expect(await rolesOf(student.pessoa)).toEqual(["aluno"]);
-    expect(env.DB_APP).toBeDefined();
   });
 });

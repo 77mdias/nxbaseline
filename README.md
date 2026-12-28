@@ -70,7 +70,12 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - O `nx_app` só cria vínculo para quem já tem um ativo naquela arena, com a mesma conta. Gente nova entra por `aceitar_convite`.
 - Para tirar todos os acessos de alguém, trave os vínculos (`select … for update`) e altere em outro comando. Um `update` sozinho espera a promoção que outro gestor fez ao mesmo tempo, mas não enxerga o papel novo.
 - O banco preenche `convites.expira_em` com 7 dias e recusa mais que isso. Não calcule o prazo no Worker: o relógio dele não é o do banco.
-- Conta da Nexa só é marcada pelo dono do banco, por SQL: `update "user" set admin_nexa = true where email = '…'`. O e-mail precisa estar confirmado.
+- Conta da Nexa só é marcada pelo dono do banco, com o e-mail já confirmado. O comando também apaga as sessões abertas, que não passaram pelo segundo fator:
+
+  ```sql
+  with marcada as (update "user" set admin_nexa = true where email = '…' returning id)
+  delete from session where "userId" in (select id from marcada);
+  ```
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define.
@@ -80,8 +85,9 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - `requireRole(...)` lê do banco, a cada pedido, a sessão, a conta e os vínculos ativos. A arena é sempre a do caminho, e chega à rota em `c.var.acesso`; quem pediu, em `c.var.sessao`.
 - A sessão dura 30 dias (12 horas na conta da Nexa) e não se renova com o uso. As rotas de gestor pedem uma entrada nos últimos 7 dias.
 - Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
-- Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço, em 15 minutos, contados igual quando a conta não existe.
-- E-mail e mensagem de fila saem depois do commit. Código e endereço nunca vão para a fila.
+- Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço (no IPv6, por rede `/64`), em 15 minutos, contados igual quando a conta não existe.
+- E-mail e mensagem de fila saem depois do commit, e uma falha neles não muda a resposta. Código, link e endereço nunca vão para a fila.
+- Mudar quem é gestor começa por `holdManagers`, que trava os vínculos num comando e os lê em outro (`src/server/services/acesso/equipe.ts`).
 - `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e inutiliza o segundo fator já ligado, que só o dono do banco apaga.
 
 ## Publicar a landing

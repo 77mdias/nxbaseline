@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maskEmail, refusals } from "@/contracts/acesso";
 import { createCode } from "@/server/auth/codes";
+import { keyedHash } from "@/server/auth/hash";
 import { TERMS_VERSION } from "@/server/services/acesso/termos";
 import { asAuth } from "../db/connection";
 import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
@@ -99,6 +100,18 @@ describe("a new account with e-mail", () => {
     expect((await accept(newAccount(first === second ? otherThan(first) : first))).body.erro).toEqual(refusals.codigo);
     await owner`update verification set "expiresAt" = "expiresAt" - interval '15 minutes' where conta_id is null`;
     expect((await accept(newAccount(second))).body.erro).toEqual(refusals.codigo);
+  });
+
+  it("leaves one code good when three are asked for at the same moment", async () => {
+    const before = mailTo(email).length;
+    await Promise.all([1, 2, 3].map(() => ask({ email })));
+    expect(mailTo(email)).toHaveLength(before + 3);
+    expect(await owner`select from verification where conta_id is null and identifier = ${keyedHash(env, ["aceitar_convite", hashOf(token), email])}`).toHaveLength(1);
+    const codes = [...new Set(mailTo(email).map(({ text }) => /^\d{6}$/m.exec(text)?.[0] ?? ""))];
+    const statuses = [];
+    for (const code of codes) statuses.push((await accept(newAccount(code))).status);
+    // After the good one, the invite itself is used.
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
   });
 
   it("closes the code after 5 errors, whoever makes them, even for the right one", async () => {
@@ -295,6 +308,7 @@ describe("an account that already existed", () => {
 
   it("of Nexa stays out of every arena, with nothing changed", async () => {
     const nexa = await makeNexa();
+    await owner`update "user" set "twoFactorEnabled" = true where id = ${nexa.conta}`;
     const page = browser();
     const { token: open } = await asAuth({}, async (tx) => (await import("@/server/auth/session")).openSession(tx, env, nexa.conta, { nexa: true }));
     const { generateSignedCookie } = await import("hono/cookie");

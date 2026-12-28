@@ -15,10 +15,14 @@ export type Purpose =
   | readonly ["confirmar_email", contaId: string, email: string]
   | readonly ["aceitar_convite", tokenHash: string, emailOrContaId: string];
 
-/** Voids the one before. `contaId` is null only for the invite of who has no account yet: there is nothing to point to. */
+/**
+ * Voids the one before. The lock puts two requests at the same moment in line: without it, neither sees the code of the
+ * other, and both would be good. `contaId` is null only for the invite of who has no account yet: there is nothing to point to.
+ */
 export async function createCode(tx: Tx, env: Env, purpose: Purpose, contaId: string | null): Promise<string> {
   const identifier = keyedHash(env, purpose);
   const code = String(randomInt(1_000_000)).padStart(6, "0");
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${identifier}, 0))`);
   await tx.delete(verification).where(eq(verification.identifier, identifier));
   await tx.insert(verification).values({
     identifier,

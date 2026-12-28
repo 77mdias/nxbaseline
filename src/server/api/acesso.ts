@@ -18,7 +18,7 @@ import {
   secondFactor,
   signIn,
 } from "@/contracts/acesso";
-import { countMessage, guarded } from "../auth/attempts";
+import { countMessage, guarded, networkOf } from "../auth/attempts";
 import { dropCookies, giveSecondFactor, giveSession, readSession, secondFactorToken, sessionToken, toLink } from "../auth/session";
 import { type Db, type Tx, withContext, withDb } from "../db";
 import { sendEmailTo } from "../email";
@@ -45,7 +45,8 @@ const answer = <R extends AccessRoute>(c: Context, _route: R, body: AccessAnswer
 /** Cloudflare always sends it. Without it, in development, everyone shares one count. */
 function addressOf(c: Context): string {
   const address = c.req.header("CF-Connecting-IP") ?? "";
-  return isIP(address) ? address : "";
+  // `%` is the name of a network card, which no address from outside has.
+  return isIP(address) && !address.includes("%") ? address : "";
 }
 
 const onAccounts = <T>(c: Context<ApiEnv>, run: (db: Db) => Promise<T>) => withDb(c.env.DB_AUTH, run);
@@ -60,7 +61,7 @@ function later(c: Context<ApiEnv>, evento: string, work: Promise<unknown>): void
 
 /** In front of everything that costs a hash. The count that decides is the one of the database. */
 const limitByAddress: MiddlewareHandler<ApiEnv> = async (c, next) => {
-  const { success } = await c.env.ENTRY_LIMIT_IP.limit({ key: addressOf(c) });
+  const { success } = await c.env.ENTRY_LIMIT_IP.limit({ key: networkOf(addressOf(c)) });
   // The binding does not tell how long is left, so this is its whole period.
   if (!success) throw new Refusal(refusals.tentativas, 60);
   await next();

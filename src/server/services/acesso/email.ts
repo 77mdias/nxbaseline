@@ -9,7 +9,7 @@ import { type OpenSession, openSession, type Session } from "../../auth/session"
 import { type Db, withContext } from "../../db";
 import { user } from "../../db/schema";
 import type { Env } from "../../env";
-import { Refusal } from "../../refusal";
+import { NO_SESSION, Refusal } from "../../refusal";
 import { checkNewPassword, findAccount, lockAccount, realEmail, record } from "./conta";
 import { emailCode, emailTaken, type Message } from "./mensagens";
 import { refusing } from "./regras";
@@ -45,7 +45,7 @@ export async function prepareEmailCode(
 export function changeEmail(
   db: Db,
   env: Env,
-  { contaId }: Session,
+  { contaId, nexa }: Session,
   { email, codigo, senha }: z.output<typeof emailChange>,
   ip: string,
 ): Promise<{ sessao: OpenSession; antigo: string | null }> {
@@ -55,13 +55,15 @@ export function changeEmail(
       const code = await findCode(tx, env, purpose, codigo);
       if (!code) throw new Refusal(refusals.codigo);
       const conta = await lockAccount(tx, contaId);
+      // It became one of Nexa after the session was read: this one never passed the second factor.
+      if (conta.nexa !== nexa) throw new Refusal(NO_SESSION);
       await checkNewPassword(tx, conta, senha, { email });
       if (!(await spendCode(tx, code.id))) throw new Refusal(refusals.codigo);
       // Another account may have taken the e-mail after the code went out: it looks like a wrong code.
       await refusing({ user_email_key: refusals.codigo }, () => tx.update(user).set({ email, emailVerified: true, trocar_senha: false }).where(eq(user.id, contaId)));
       await replacePassword(tx, env, contaId, await hashPassword(senha));
       await record(tx, contaId, ip || null, "email_trocado", "senha_trocada");
-      return { sessao: await openSession(tx, env, contaId, { ip: ip || null, nexa: conta.nexa }), antigo: realEmail(conta) };
+      return { sessao: await openSession(tx, env, contaId, { ip: ip || null, nexa }), antigo: realEmail(conta) };
     }),
   );
 }

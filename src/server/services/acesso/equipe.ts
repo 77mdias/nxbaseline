@@ -1,7 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type * as z from "zod/mini";
-import { type AccessAnswer, type newManager, type personInvite, PROVISIONAL_HOURS, PROVISIONAL_LENGTH, refusals } from "@/contracts/acesso";
+import { type AccessAnswer, type ArenaRole, type newManager, type personInvite, PROVISIONAL_HOURS, PROVISIONAL_LENGTH, refusals } from "@/contracts/acesso";
 import { tokenHash } from "../../auth/hash";
 import { hashPassword } from "../../auth/password";
 import type { Tx } from "../../db";
@@ -28,15 +28,18 @@ const record = (tx: Tx, arena_id: string, quem_id: string, acao: string, entidad
   tx.insert(auditoria).values({ arena_id, quem_id, acao, entidade, entidade_id });
 
 /**
- * Whoever changes a manager holds every manager of the arena, and every link of the person, until the end. It has to be a
+ * Whoever changes a manager holds every manager of the arena, and what the person has there, until the end. It has to be a
  * command of its own (A-51): an `update` that waits for a promotion does not see the role that it made. What comes after
  * this one does. Returns the managers, once the one who asks is still among them.
+ *
+ * Only active links: `aceitar_convite` holds the invite and then brings back an inactive one, while whoever comes here
+ * goes on to void invites. Holding that link too, each would wait for the other.
  */
 async function holdManagers(tx: Tx, contaId: string, pessoaId?: string): Promise<{ eu: string; gestores: string[] }> {
   await tx
     .select({ id: vinculos.id })
     .from(vinculos)
-    .where(pessoaId ? sql`(${isManager}) or ${vinculos.pessoa_id} = ${pessoaId}` : isManager)
+    .where(and(eq(vinculos.situacao, "ativo"), or(eq(vinculos.papel, "gestor"), pessoaId ? eq(vinculos.pessoa_id, pessoaId) : undefined)))
     .orderBy(vinculos.id)
     .for("update");
   const links = await tx.select({ pessoa: vinculos.pessoa_id, conta: vinculos.conta_id }).from(vinculos).where(isManager);
@@ -44,6 +47,14 @@ async function holdManagers(tx: Tx, contaId: string, pessoaId?: string): Promise
   if (!eu) throw new Refusal(NOT_MANAGER);
   return { eu, gestores: links.map(({ pessoa }) => pessoa) };
 }
+
+/** Says which ones it voided: someone may accept, or void, at this same moment. */
+const voidInvites = (tx: Tx, papel: ArenaRole, pessoaId?: string) =>
+  tx
+    .update(convites)
+    .set({ anulado_em: sql`now()` })
+    .where(and(eq(convites.papel, papel), isOpen, pessoaId ? eq(convites.pessoa_id, pessoaId) : undefined))
+    .returning({ id: convites.id });
 
 async function findPerson(tx: Tx, id: string) {
   const [pessoa] = await tx
@@ -63,10 +74,7 @@ const activeRoles = async (tx: Tx, pessoaId: string) =>
  */
 async function makeInvite(tx: Tx, arenaId: string, invite: Pick<typeof convites.$inferInsert, "pessoa_id" | "papel" | "canal">): Promise<{ id: string; token: string; expira_em: Date }> {
   const token = randomBytes(32).toString("base64url");
-  await tx
-    .update(convites)
-    .set({ anulado_em: sql`now()` })
-    .where(and(eq(convites.pessoa_id, invite.pessoa_id), eq(convites.papel, invite.papel), isOpen));
+  await voidInvites(tx, invite.papel, invite.pessoa_id);
   const [made] = await tx
     .insert(convites)
     .values({ arena_id: arenaId, ...invite, token_hash: tokenHash(token) })
@@ -125,6 +133,8 @@ export async function promote(tx: Tx, { arenaId, contaId }: Asking, pessoaId: st
   if (!adulto) throw new Refusal(refusals.gestor_menor);
   const [link] = await activeRoles(tx, pessoaId);
   if (!link) throw new Refusal(refusals.gestor_sem_email);
+  // They no longer need one, and a manager never has an invite to be a manager still open.
+  await voidInvites(tx, "gestor", pessoaId);
   await refusing({ vinculos_gestor_confirmado: refusals.gestor_sem_email, vinculos_sem_convite: refusals.gestor_sem_email }, () =>
     tx
       .insert(vinculos)
@@ -167,14 +177,21 @@ export async function inviteManager(
   return { arena: arena?.nome ?? "", token };
 }
 
-/** Never oneself nor the last one. The open invites to be a manager go away too, or whoever left could come back with one. */
+/**
+ * Takes a manager away, never oneself, so one is always left. The open invites to be a manager go too, or whoever left
+ * could come back with one. For who was only invited, it voids that invite.
+ */
 export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoaId: string): Promise<void> {
   const { eu, gestores } = await holdManagers(tx, contaId, pessoaId);
-  if (!gestores.includes(pessoaId)) throw new Refusal(NO_PERSON);
-  // Whoever asks is still a manager and stays, so one is always left.
+  if (!gestores.includes(pessoaId)) {
+    const [voided] = await voidInvites(tx, "gestor", pessoaId);
+    if (!voided) throw new Refusal(NO_PERSON);
+    await record(tx, arenaId, eu, "convite_gestor_cancelado", "convites", voided.id);
+    return;
+  }
   if (pessoaId === eu) throw new Refusal(refusals.ultimo_gestor);
   await tx.update(vinculos).set({ situacao: "inativo" }).where(and(eq(vinculos.pessoa_id, pessoaId), isManager));
-  await tx.update(convites).set({ anulado_em: sql`now()` }).where(and(eq(convites.papel, "gestor"), isOpen));
+  await voidInvites(tx, "gestor");
   await record(tx, arenaId, eu, "gestor_removido", "pessoas", pessoaId);
 }
 
