@@ -53,8 +53,11 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
 | `src/lib/access.ts` | Quem está entrando. Toda página de painel começa com `enter(arena, papéis, página)`: sem sessão, leva a Entrar com o caminho de volta; sem o papel, 403. As de `/nexa` começam com `enterNexa(página)`, que também dá 404 no endereço do app |
-| `src/lib/send-access.ts` | `sendAccess`: toda escrita das telas de acesso, por `fetch`. Não defina `mode`: no convite, o Firefox mandaria `Origin: null`, e a API recusa |
+| `src/lib/send-access.ts` | `sendAccess`: toda escrita das telas de acesso, e a lista que uma tela lê de novo depois de uma, por `fetch`. Não defina `mode`: no convite, o Firefox mandaria `Origin: null`, e a API recusa |
 | `src/components/entry`, `src/components/shell` | Telas de entrada, convite e erro · casca dos painéis |
+| `src/components/account`, `src/app/[arena]/conta` | Minha conta: como a pessoa entra, trocar o e-mail e quem cuida dos dados dela. Cada leitura que falha some só do seu bloco |
+| `src/components/team`, `src/app/[arena]/gestor/equipe` | Gestores da arena e convites em aberto. `VOIDS_TEMPORARY_PASSWORDS`, em `src/lib/team.ts`, liga o aviso das senhas provisórias junto com a API que as anula |
+| `src/app/[arena]/manifest.webmanifest`, `src/components/shell/install.tsx` | Um app instalável por arena, com nome, `id` e `scope` próprios, e o convite para instalar, da segunda visita em diante. Só os painéis têm o link do manifesto. Sem service worker |
 | `src/components/nexa`, `src/app/nexa` | Telas do painel da Nexa. `panel(...)` põe a casca em volta de cada página. O `uqr`, que desenha o QR do segundo fator, só entra em `/nexa/entrar` |
 | `src/app/app-theme.css` | Tema escuro do app, pelo aparelho. Vale onde houver `data-theme="auto"`; a landing não tem e fica clara |
 | `tests/simulator` | API inventada para abrir as telas no navegador sem banco. Fica fora do build |
@@ -63,7 +66,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/app/termos`, `src/app/privacidade/sistema`, `src/components/legal` | Termos de Uso e Política de Privacidade de quem usa o app; `/privacidade` é só da landing. O texto é o aprovado, palavra por palavra: mudou, muda a versão. A da política é `VERSION`, na página; a dos Termos fica em `src/lib/terms.ts`. Ao publicar, troque a versão e `EFFECTIVE_DATE`, escritos inteiros, e tire o `PRIVATE`, que deixa a página fora dos buscadores |
 | `src/lib/support.ts` | O contato que as telas, os e-mails e os textos legais mostram |
 | `src/lib/terms.ts` | A versão dos Termos de Uso, que a página mostra e cada aceite grava |
-| `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
+| `src/components/ui` | Componentes base. `Dialog` é a caixa de pergunta ou o painel lateral: o foco entra no título, Esc fecha e o foco volta ao botão. `useConfirm` faz a pergunta de sim ou não. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
 | `src/contracts` | Contratos entre telas e API: `accessRoutes` tem pedido, resposta e erros de cada rota, e `acesso-exemplos.ts`, respostas inventadas para montar telas |
 | `db/migrations` | SQL do dbmate. É a fonte: `src/server/db/schema.ts` só espelha as colunas, e um teste compara os dois |
 | `db/seed` | Dados de exemplo |
