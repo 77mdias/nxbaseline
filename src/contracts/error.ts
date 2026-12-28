@@ -2,6 +2,7 @@
 export const ERROR_STATUS = {
   validacao: 400,
   sem_sessao: 401,
+  credencial_invalida: 401,
   sem_permissao: 403,
   trocar_senha: 403,
   arena_restrita: 403,
