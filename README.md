@@ -42,6 +42,11 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/queues`, `src/server/jobs` | Tarefas da fila e passos da rotina diária |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
+| `src/lib/access.ts` | Quem está entrando. Toda página de painel começa com `enter(arena, papéis, página)`: sem sessão, leva a Entrar com o caminho de volta; sem o papel, 403 |
+| `src/lib/send-access.ts` | `sendAccess`: toda escrita das telas de acesso, por `fetch`. Não defina `mode`: no convite, o Firefox mandaria `Origin: null`, e a API recusa |
+| `src/components/entry`, `src/components/shell` | Telas de entrada, convite e erro · casca dos painéis |
+| `src/app/app-theme.css` | Tema escuro do app, pelo aparelho. Vale onde houver `data-theme="auto"`; a landing não tem e fica clara |
+| `tests/simulator` | API inventada para abrir as telas no navegador sem banco. Fica fora do build |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
 | `src/app/(sales)`, `src/components/sales` | Landing e `/privacidade`, iguais à prévia em `docs/previews`. A imagem de compartilhamento sai de `docs/previews/compartilhar.html` |
 | `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
@@ -50,6 +55,16 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `db/seed` | Dados de exemplo |
 | `public/fonts` | Fontes, guardadas por 30 dias no navegador: trocar o conteúdo de uma pede nome de arquivo novo |
 | `design-system`, `DESIGN.md` | Direção visual e tokens |
+
+## Ver as telas sem banco
+
+O simulador responde pelo contrato, com dados inventados, e o que você digita escolhe a resposta. A lista está no começo de `tests/simulator/api.ts`: por exemplo, `dois@exemplo.example` tem dois acessos, a senha `errada` é recusada e `/arena-exemplo/convite/telefone` abre um convite.
+
+```sh
+./wt-run.sh --no-secrets -- pnpm exec vite dev --config tests/simulator/vite.config.ts
+```
+
+Para ver com a política de conteúdo de produção, use `vite build` e `vite preview` com o mesmo `--config`, e rode `pnpm build` depois. As capturas ficam em `docs/capturas`.
 
 ## Banco
 
