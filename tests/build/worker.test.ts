@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer } from "./server";
 
@@ -58,13 +59,23 @@ describe("pages", () => {
   });
 });
 
-it("serves the hashed files with a long cache", async () => {
+it("serves the hashed files with a long cache, but not the 404 of a missing one", async () => {
   const html = await (await fetch(origin)).text();
   const script = /\/_next\/static\/[^"']+\.js/.exec(html)?.[0];
   const response = await fetch(origin + script);
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toContain("immutable");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  const missing = await fetch(`${origin}/_next/static/chunks/outra-versao.js`);
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("Cache-Control")).toContain("no-store");
+});
+
+it("sends every other file through the Worker: a new one goes in `run_worker_first`, in wrangler.jsonc", async () => {
+  const files = readdirSync("dist/client", { recursive: true, encoding: "utf8" }).filter((file) => !file.startsWith("_next/static/"));
+  expect(files).toContain("favicon.svg");
+  const responses = await Promise.all(files.map((file) => fetch(`${origin}/${file}`)));
+  expect(files.filter((_file, index) => !responses[index]?.headers.has("Content-Security-Policy"))).toEqual([]);
 });
 
 it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => {
