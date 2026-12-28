@@ -6,19 +6,17 @@ it("finds no broken rule in the real schema", async () => {
   await sandbox(async (sql) => expect(await catalogViolations(sql, "public")).toEqual([]));
 });
 
-const ROLES = `
-  do $$ begin
-    if not exists (select from pg_roles where rolname = 'nx_app') then create role nx_app; end if;
-  end $$;
+const CONTEXT = `
   create schema prova;
   grant usage on schema prova to nx_app;
   create function prova.arena_atual() returns uuid language sql stable
-    as $$ select nullif(current_setting('app.arena_id', true), '')::uuid $$;
+    return nullif(current_setting('app.arena_id', true), '')::uuid;
+  grant execute on function prova.arena_atual() to nx_app;
 `;
 
 it("accepts a schema that follows the rules", async () => {
   await sandbox(async (sql) => {
-    await sql.unsafe(`${ROLES}
+    await sql.unsafe(`${CONTEXT}
       create table prova.arenas (id uuid primary key);
       create table prova.pessoas (arena_id uuid references prova.arenas, id uuid, primary key (arena_id, id));
       create table prova.caixa (
@@ -43,7 +41,7 @@ it("accepts a schema that follows the rules", async () => {
 
 it("catches each broken rule", async () => {
   await sandbox(async (sql) => {
-    await sql.unsafe(`${ROLES}
+    await sql.unsafe(`${CONTEXT}
       create table prova.pessoas (arena_id uuid, id uuid unique, primary key (arena_id, id));
       alter table prova.pessoas enable row level security;
       create table prova.contatos (id uuid primary key);
@@ -66,23 +64,43 @@ it("catches each broken rule", async () => {
       grant truncate on prova.quadras to nx_app;
       create view prova.lista as select * from prova.quadras;
       create materialized view prova.resumo as select count(*) from prova.quadras;
+      grant select on prova.quadras to nx_auth;
+      grant insert (id) on prova.arenas to nx_nexa;
+      create function prova.ver_tudo() returns bigint language sql security definer as 'select count(*) from prova.quadras';
+      grant execute on function prova.ver_tudo() to public;
+      create function prova.listar_arenas() returns bigint language sql security definer set search_path = '' as 'select 1';
+      grant execute on function prova.listar_arenas() to nx_auth, nx_nexa;
+      do $$ begin execute format('grant temporary on database %I to nx_nexa', current_database()); end $$;
+      grant create on schema prova to nx_auth;
     `);
     expect(await catalogViolations(sql, "prova")).toEqual([
       "arenas: nx_app tem acesso direto a tabela global",
+      "arenas: nx_nexa tem acesso direto a tabela de arena",
       "caixa: chave estrangeira caixa_pessoa_id_fkey sem arena_id",
       "caixa: nx_app altera ou apaga em tabela só de inclusão",
       "contatos: sem arena_id e fora da lista de tabelas globais",
       "lista: a visão lê com o dono e ignora a RLS",
+      "listar_arenas(): nx_auth pode executar",
+      "listar_arenas(): sem search_path = pg_catalog, pg_temp",
       "nx_app: papel do app ignora a RLS",
+      "nx_auth: pode criar no banco, nem que seja temporário",
+      "nx_nexa: pode criar no banco, nem que seja temporário",
       "pessoas: tem arena_id sem RLS forçada",
       "quadras: a política aberta não confere a arena",
       "quadras: a política metade não confere a arena",
       "quadras: a política vazia não confere a arena",
       "quadras: nx_app pode truncar, e truncate ignora a RLS",
+      "quadras: nx_auth tem acesso direto a tabela de arena",
       "resumo: a visão lê com o dono e ignora a RLS",
       "turmas: nx_app pode truncar, e truncate ignora a RLS",
       "turmas: pertence a nx_app",
       "user: nx_app tem acesso direto a tabela global",
+      "ver_tudo(): função fora da lista fechada",
+      "ver_tudo(): nx_app pode executar",
+      "ver_tudo(): nx_auth pode executar",
+      "ver_tudo(): nx_nexa pode executar",
+      "ver_tudo(): public pode executar",
+      "ver_tudo(): sem search_path = pg_catalog, pg_temp",
     ]);
   });
 });

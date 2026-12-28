@@ -23,14 +23,46 @@ const INSERT_ONLY_TABLES = ["caixa", "comissoes", "aceites", "auditoria", "exclu
 /** Roles the app connects with. */
 const APP_ROLES = ["nx_app", "nx_auth", "nx_nexa"];
 
+/** Global tables that speak of the arenas: the sign-in and Nexa roles reach them only through functions. */
+const ARENA_REGISTERS = ["arenas", "organizacoes"];
+
+/** Closed list of functions, with the only roles that may execute each one. All but the first four run as the owner. */
+const FUNCTIONS: Record<string, string[]> = {
+  "arena_atual()": ["nx_app"],
+  "conta_atual()": ["nx_app"],
+  "recusar_alteracao()": [],
+  "conferir_vinculo_do_app()": [],
+  "conferir_conta_do_vinculo()": [],
+  "arena_por_slug(text)": ["nx_app", "nx_auth"],
+  "preparar_provisoria(uuid, text)": ["nx_app"],
+  "gestores_da_arena()": ["nx_app"],
+  "meus_vinculos()": ["nx_auth"],
+  "conta_por_telefone(text)": ["nx_auth"],
+  "ver_convite(text)": ["nx_auth"],
+  "aceitar_convite(text, text, boolean, boolean, inet)": ["nx_auth"],
+  "registrar_troca_email(uuid, text)": ["nx_nexa"],
+  "listar_arenas()": ["nx_nexa"],
+  "cadastrar_arena(uuid, text, text, text, text, text, text, text)": ["nx_nexa"],
+  "corrigir_arena(uuid, text, text, text)": ["nx_nexa"],
+  "convidar_primeiro_gestor(uuid, text, text, text)": ["nx_nexa"],
+};
+
 /**
  * Reads the Postgres catalog and says, in words, which isolation rules a schema breaks. It checks only
  * what exists: while there is no `nx_app` role, the rules about it find nothing.
  * shortcut: a policy only has to mention `arena_atual()`; whether it isolates is for the tests with two arenas.
  */
 export async function catalogViolations(sql: Sql, schema: string): Promise<string[]> {
+  const allowed = Object.entries(FUNCTIONS).map(([signature, roles]) => ({ signature, roles }));
   const rows = await sql<{ violation: string }[]>`
-    with tables as (
+    with functions as (
+      select p.oid, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature, p.prosqlbody is not null as names_resolved,
+             -- Not an empty path: with it, types come first from the temporary schema, which is of whoever calls.
+             coalesce(p.proconfig, '{}') @> array['search_path=pg_catalog, pg_temp'] as fixed_path
+      from pg_proc p where p.pronamespace = ${schema}::regnamespace
+    ),
+    allowed as (select * from jsonb_to_recordset(${sql.json(allowed)}) as a (signature text, roles text[])),
+    tables as (
       select c.oid, c.relname as name, c.relrowsecurity and c.relforcerowsecurity as forced, c.relowner as owner,
              exists (select from pg_attribute a
                      where a.attrelid = c.oid and a.attname = 'arena_id' and not a.attisdropped) as of_arena
@@ -84,6 +116,38 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
       has_any_column_privilege(app.oid, tables.oid, 'update')
       or has_table_privilege(app.oid, tables.oid, 'delete')
     )
+
+    union all
+    select name || ': ' || r.rolname || ' tem acesso direto a tabela de arena'
+    from tables join pg_roles r on r.rolname in ('nx_auth', 'nx_nexa')
+    where (of_arena or name = any (${ARENA_REGISTERS})) and (
+      has_any_column_privilege(r.oid, tables.oid, 'select, insert, update, references')
+      or has_table_privilege(r.oid, tables.oid, 'delete, truncate, trigger')
+    )
+
+    union all
+    select signature || ': função fora da lista fechada'
+    from functions where signature not in (select allowed.signature from allowed)
+
+    union all
+    -- A body written with "return" instead of a string had its names resolved when it was created.
+    select signature || ': sem search_path = pg_catalog, pg_temp'
+    from functions where not fixed_path and not names_resolved
+
+    union all
+    select rolname || ': pode criar no banco, nem que seja temporário'
+    from pg_roles where rolname = any (${APP_ROLES}) and (
+      has_database_privilege(oid, current_database(), 'temporary, create') or has_schema_privilege(oid, ${schema}::regnamespace, 'create')
+    )
+
+    union all
+    -- 'public' stands for everyone, and every role would show up with it.
+    select functions.signature || ': ' || r.name || ' pode executar'
+    from functions
+    join (select oid, rolname::text as name from pg_roles where rolname = any (${APP_ROLES}) union all select 0, 'public') r
+      on has_function_privilege(r.oid, functions.oid, 'execute')
+    left join allowed on allowed.signature = functions.signature
+    where r.name <> all (coalesce(allowed.roles, '{}'))
 
     union all
     select rolname || ': papel do app ignora a RLS'

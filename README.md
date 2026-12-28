@@ -23,11 +23,12 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | Comando | O que faz |
 |---|---|
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Lint, tipos, testes de unidade, com as travas do repositório, e de tela (`tests/ui`, com DOM simulado) |
-| `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota; o `compose` precisa estar no ar |
+| `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota, num banco criado só para eles; o `compose` precisa estar no ar |
 | `pnpm site:build && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
 | `pnpm site:preview` | Abre a landing já montada, como ela vai ao ar, em `http://localhost:8787`. O e-mail não sai: vira arquivo local |
 | `pnpm db:new <nome>` | Cria uma migration |
-| `./wt-run.sh --no-secrets -- pnpm db:migrate` | Aplica as migrations |
+| `./wt-run.sh --no-secrets -- pnpm db:migrate` · `pnpm db:rollback` | Aplica as migrations · desfaz a última |
+| `./wt-run.sh --no-secrets -- pnpm db:seed` | Dados de exemplo e senha local dos papéis do banco. O `compose` já roda ao subir; recusa banco de outra máquina |
 
 ## Onde fica cada coisa
 
@@ -44,10 +45,31 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
 | `src/app/(sales)`, `src/components/sales` | Landing e `/privacidade`, iguais à prévia em `docs/previews`. A imagem de compartilhamento sai de `docs/previews/compartilhar.html` |
 | `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
-| `src/contracts` | Contratos entre telas e API |
-| `db/migrations` | SQL do dbmate |
+| `src/contracts` | Contratos entre telas e API: `accessRoutes` tem pedido, resposta e erros de cada rota, e `acesso-exemplos.ts`, respostas inventadas para montar telas |
+| `db/migrations` | SQL do dbmate. É a fonte: `src/server/db/schema.ts` só espelha as colunas, e um teste compara os dois |
+| `db/seed` | Dados de exemplo |
 | `public/fonts` | Fontes, guardadas por 30 dias no navegador: trocar o conteúdo de uma pede nome de arquivo novo |
 | `design-system`, `DESIGN.md` | Direção visual e tokens |
+
+## Banco
+
+O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
+
+| Papel | Alcança |
+|---|---|
+| `nx_app` | Tabelas de arena, só da arena que `withContext` informou. Nenhuma tabela de conta |
+| `nx_auth` | Tabelas de conta e login. Nenhuma tabela de arena: convite, vínculos e telefone, só por função |
+| `nx_nexa` | Só as funções do painel da Nexa. O `nx_auth` o assume com `set local role nx_nexa` |
+
+- As funções que atravessam arenas são uma lista fechada, com quem executa cada uma, em `tests/db/catalog.ts`.
+- Toda função fixa `search_path = pg_catalog, pg_temp`, e nenhum papel do app cria objeto no banco, nem temporário. Com caminho vazio, um tipo temporário chamado `text` faria código de quem chama rodar como dono.
+- O `nx_app` só cria vínculo para quem já tem um ativo naquela arena, com a mesma conta. Gente nova entra por `aceitar_convite`.
+- Para tirar todos os acessos de alguém, trave os vínculos (`select … for update`) e altere em outro comando. Um `update` sozinho espera a promoção que outro gestor fez ao mesmo tempo, mas não enxerga o papel novo.
+- O banco preenche `convites.expira_em` com 7 dias e recusa mais que isso. Não calcule o prazo no Worker: o relógio dele não é o do banco.
+- Conta da Nexa só é marcada pelo dono do banco, por SQL: `update "user" set admin_nexa = true where email = '…'`. O e-mail precisa estar confirmado.
+- Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
+- Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
+- A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define.
 
 ## Publicar a landing
 
@@ -113,7 +135,7 @@ O CI recusa:
 - tela que importe `src/server` ou recursos da Cloudflare;
 - arquivo público fora da lista `run_worker_first` do `wrangler.jsonc`, porque sairia sem os cabeçalhos de segurança;
 - migration que apague, renomeie ou troque tipo sem a linha `-- destrutiva: aprovada`;
-- tabela de arena sem RLS forçada, tabela global fora da lista e permissão a mais para o papel do app (`tests/db/catalog.ts`).
+- tabela de arena sem RLS forçada, tabela global ou função do banco fora da lista e permissão a mais para um papel do app (`tests/db/catalog.ts`).
 
 ## Segurança
 

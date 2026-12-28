@@ -13,8 +13,9 @@ services:
       - "127.0.0.1:${APP_PORT:-0}:3000"
     environment:
       DATABASE_URL_OWNER: *database-url
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: *database-url
-      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: *database-url
+      # The same roles as in production, so the isolation between arenas works here too. `pnpm db:seed` sets the passwords.
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_APP: postgres://nx_app:nx_app@db:5432/nxbaseline?sslmode=disable
+      CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB_AUTH: postgres://nx_auth:nx_auth@db:5432/nxbaseline?sslmode=disable
     depends_on:
       db: { condition: service_healthy }
     cap_drop: [ALL]
@@ -24,7 +25,7 @@ services:
         - { action: sync, path: ./src, target: /app/src }
         - { action: sync, path: ./public, target: /app/public }
         - { action: sync, path: ./design-system, target: /app/design-system }
-        - { action: rebuild, path: ./db/migrations }
+        - { action: rebuild, path: ./db }
         - { action: rebuild, path: ./pnpm-lock.yaml }
         - { action: rebuild, path: ./vite.config.ts }
         - { action: rebuild, path: ./wrangler.jsonc }

@@ -1,7 +1,10 @@
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
+import { inject } from "vitest";
+import { type DbContext, type Tx, withContext, withDb } from "@/server/db";
 
-export const ownerUrl = process.env.DATABASE_URL_OWNER ?? "";
-if (!ownerUrl) throw new Error("DATABASE_URL_OWNER is not set: run through ./wt-run.sh");
+/** Database of this run (`setup.ts`). The owner is a superuser, whom no RLS stops: it only prepares and checks. */
+export const ownerUrl = inject("ownerUrl");
 
 export type Sql = postgres.TransactionSql;
 
@@ -10,8 +13,8 @@ export async function sandbox(run: (sql: Sql) => Promise<void>): Promise<void> {
   const client = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   const undo = new Error("undo");
   try {
-    await client.begin(async (sql) => {
-      await run(sql);
+    await client.begin(async (tx) => {
+      await run(tx);
       throw undo;
     });
   } catch (error) {
@@ -20,3 +23,26 @@ export async function sandbox(run: (sql: Sql) => Promise<void>): Promise<void> {
     await client.end();
   }
 }
+
+/** The address the app uses, with the same role as in production. */
+export function hyperdrive(role: "nx_app" | "nx_auth"): { connectionString: string } {
+  const url = new URL(ownerUrl);
+  url.username = role;
+  url.password = role;
+  return { connectionString: url.href };
+}
+
+type Run<T> = (tx: Tx) => Promise<T>;
+
+export const asApp = <T>(context: DbContext, run: Run<T>) =>
+  withDb(hyperdrive("nx_app"), (db) => withContext(db, context, run));
+
+export const asAuth = <T>(context: DbContext, run: Run<T>) =>
+  withDb(hyperdrive("nx_auth"), (db) => withContext(db, context, run));
+
+/** The Nexa panel: the sign-in connection takes the other role for the rest of the transaction. */
+export const asNexa = <T>(run: Run<T>) =>
+  asAuth({}, async (tx) => {
+    await tx.execute(sql`set local role nx_nexa`);
+    return run(tx);
+  });
