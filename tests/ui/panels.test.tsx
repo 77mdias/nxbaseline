@@ -81,7 +81,6 @@ afterEach(() => {
 describe("a panel opens only for who has the role in that arena", () => {
   it.each([
     ["a manager, today", TodayPage, "gestor", "Hoje"],
-    ["a manager, before the team route exists", TodayPage, "semequipe", "Hoje"],
     ["a student at the manager's", TodayPage, "aluno", "403"],
     ["a teacher at the manager's", TodayPage, "professor", "403"],
     ["a teacher, the classes", ClassesPage, "professor", "Turmas"],

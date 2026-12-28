@@ -6,7 +6,6 @@ import type { ErrorBody } from "@/contracts/error";
 import { ERROR_STATUS } from "@/contracts/error";
 import { checkBody } from "@/contracts/fields";
 import { createApi } from "@/server/api/create";
-import { saude } from "@/server/api/saude";
 import type { ApiEnv } from "@/server/env";
 
 /**
@@ -35,8 +34,6 @@ const ACCOUNTS: Record<string, contract.Link[]> = {
   semacesso: [],
   // Signed in more than 7 days ago: manager routes refuse it, and the rest does not.
   antigo: [one("aluno"), one("gestor")],
-  // While the team route does not exist.
-  semequipe: [one("gestor")],
 };
 
 const refuse = (c: Context, { erro }: ErrorBody) => c.json({ erro }, ERROR_STATUS[erro.codigo]);
@@ -128,7 +125,6 @@ routes.get("/:arena/publico", (c) => {
 });
 
 routes.get("/:arena/gestor/equipe", (c) => {
-  if (who(c) === "semequipe") return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não encontrado." } });
   if (!links(c) || who(c) === "antigo") return refuse(c, NO_SESSION);
   if (!links(c)?.some(({ papel }) => papel === "gestor")) return refuse(c, { erro: { codigo: "sem_permissao", mensagem: "Sem acesso." } });
   return c.json(examples["GET /:arena/gestor/equipe"].respostas.com_convite);
@@ -169,5 +165,4 @@ routes.post("/:arena/convites/:token", async (c) => {
 });
 
 export const api = createApi();
-api.route("/api", saude);
 api.route("/api/v1", routes);

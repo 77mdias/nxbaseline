@@ -53,13 +53,12 @@ export type Entrance = { arena: Link["arena"]; roles: ArenaRole[]; links: Link[]
 
 /**
  * The manager routes ask for a sign-in of the last 7 days, while `GET /eu/vinculos` still answers for 30.
- * shortcut: no screen of the panel reads anything yet, so this asks the only manager route there is and throws the
- * answer away; drop it when "Hoje" has a read of its own. Until the route exists its 404 refuses nobody: the role was
- * already checked, and the panel has no data.
+ * shortcut: no screen of the panel reads anything yet, so this asks for the team, the only read a manager has, and only
+ * keeps the refusal: no name of it reaches the page. Drop it when "Hoje" has a read of its own.
  */
 const managerRefusal = cache(
   async (arena: string) =>
-    (await read("GET /:arena/gestor/equipe", `${arena}/gestor/equipe`, ["sem_sessao", "sem_permissao", "nao_encontrado"])).code,
+    (await read("GET /:arena/gestor/equipe", `${arena}/gestor/equipe`, ["sem_sessao", "sem_permissao"])).code,
 );
 
 /** What the person is in the arena, or null when they have to sign in again. Without any of the roles there, 403. */
