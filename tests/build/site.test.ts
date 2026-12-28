@@ -38,7 +38,7 @@ it("fails that check on a site that is not this one, and on plain http that stay
     const problems = (await siteProblems(`http://127.0.0.1:${port}`)).join("\n");
     expect(problems).toContain("Content-Security-Policy");
     expect(problems).toContain("diferente do arquivo publicado");
-    expect(problems).toContain("/api/saude respondeu 200");
+    expect(problems).toContain("/api/saude respondeu 200, e não o 404 da API");
     expect(await redirectsToHttps(`127.0.0.1:${port}`)).toBe(false);
     expect(await redirectsToHttps(`localhost:${port}`)).toBe(true);
   } finally {
@@ -120,6 +120,8 @@ describe("publishing", () => {
   beforeAll(() => {
     temporary = mkdtempSync(`${tmpdir()}/site-test-`);
     vi.stubEnv("TMPDIR", temporary);
+    // Where wrangler would leave its log, if it wrote one.
+    vi.stubEnv("WRANGLER_LOG_PATH", temporary);
   });
   afterEach(() => void vi.restoreAllMocks());
   afterAll(() => {
@@ -131,7 +133,7 @@ describe("publishing", () => {
     const lines = vi.spyOn(console, "log").mockImplementation(() => {});
     publish(recipient, true);
     const output = lines.mock.calls.join("\n");
-    expect(output).toContain("env.EMAIL ((destinatário oculto))");
+    expect(output).toContain("env.EMAIL ((e-mail oculto))");
     expect(output).not.toContain(recipient);
     expect(readdirSync(temporary)).toEqual([]);
     const search = ["-rlF", recipient, ".", "--exclude-dir=node_modules", "--exclude-dir=.git"];

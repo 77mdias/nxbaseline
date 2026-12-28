@@ -89,7 +89,13 @@ try {
     if (!dryRun) throw new Error(problem);
     console.warn(`Aviso: ${problem}`);
   }
-  if (!dryRun) outcome = "A publicação parou no meio";
+  run("pnpm", "test:build");
+
+  if (!dryRun) {
+    // Again: the tests and the build take long enough for something to change.
+    requireCleanMain();
+    outcome = "A publicação parou no meio";
+  }
   publish(recipient, dryRun);
 
   if (dryRun) console.log("Ensaio terminado: nada foi publicado.");

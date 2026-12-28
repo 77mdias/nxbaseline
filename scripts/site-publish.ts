@@ -37,8 +37,8 @@ export function publish(recipient: string, dryRun: boolean): void {
       stdio: ["inherit", "pipe", "pipe"],
       env: { ...process.env, WRANGLER_WRITE_LOGS: "false", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" },
     });
-    const address = new RegExp(recipient.replaceAll(/[^\w@]/g, String.raw`\$&`), "gi");
-    console.log(`${stdout}${stderr}`.replaceAll(address, "(destinatário oculto)"));
+    // Any address, not only this one: when the recipient changes, wrangler may show the previous one too.
+    console.log(`${stdout}${stderr}`.replaceAll(/[^\s"'<>(),]+@[^\s"'<>(),]+\.[a-z]{2,}/gi, "(e-mail oculto)"));
     if (status !== 0) throw new Error("o wrangler não terminou. O motivo está logo acima. Se ele pedir login, rode: pnpm exec wrangler login");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -68,7 +68,10 @@ export async function siteProblems(origin: string): Promise<string[]> {
     }
   }
   const health = await fetch(`${origin}/api/saude`);
-  if (health.status !== 404) problems.push(`/api/saude respondeu ${health.status}, e não 404`);
+  // The 404 page of the files answers 404 too: only the Worker answers in JSON.
+  if (health.status !== 404 || !health.headers.get("Content-Type")?.startsWith("application/json")) {
+    problems.push(`/api/saude respondeu ${health.status}, e não o 404 da API`);
+  }
   return problems;
 }
 

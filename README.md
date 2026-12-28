@@ -79,7 +79,9 @@ pnpm site:deploy --dry-run   # faz tudo, menos publicar; serve em qualquer branc
 pnpm site:deploy             # só da main atualizada e limpa
 ```
 
-O comando confere o redirecionamento, pergunta o e-mail de destino sem mostrar o que você digita (ou lê `DEMO_EMAIL_TO`, para quem usa um gerenciador de segredos), roda lint, tipos e testes, monta as páginas, publica e confere o site no ar. O destinatário só existe na configuração do Worker: nunca em arquivo versionado, log ou linha de comando. Enquanto faltar uma página, o ensaio aceita a lista das que existem: `pnpm site:deploy --dry-run /`.
+O comando confere o redirecionamento, pergunta o e-mail de destino sem mostrar o que você digita (ou lê `DEMO_EMAIL_TO`, para quem usa um gerenciador de segredos), roda lint, tipos e testes, monta as páginas, testa o que montou, publica e confere o site no ar. O destinatário só existe na configuração do Worker: nunca em arquivo versionado, log ou linha de comando. Enquanto faltar uma página, o ensaio aceita a lista das que existem: `pnpm site:deploy --dry-run /`.
+
+O wrangler não pede confirmação: se alguém tiver mudado este Worker pelo painel, ou criado outro destino para `nxbaseline.wdias.tech`, a publicação substitui.
 
 **4. Voltar atrás**
 
