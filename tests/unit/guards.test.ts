@@ -6,7 +6,8 @@ import { RESERVED_NAMES } from "@/contracts/reserved-names";
 import { api } from "@/server/api";
 import { listRoutes, requireRole } from "@/server/api/access";
 import type { ApiEnv } from "@/server/env";
-import { apiSegments, forbiddenInScreens, pageSegments, routesWithoutRole, unapprovedDestruction } from "./guards";
+import { unapprovedDestruction, unapprovedMigrations } from "../../db/migrations";
+import { apiSegments, forbiddenInScreens, pageSegments, routesWithoutRole } from "./guards";
 
 const filesIn = (dir: string, pattern: RegExp) =>
   readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => pattern.test(file));
@@ -95,11 +96,7 @@ it("every page of a panel starts by checking who is coming in", () => {
 });
 
 describe("a destructive migration needs approval", () => {
-  it("holds for db/migrations", () => {
-    const files = filesIn("db/migrations", /\.sql$/);
-    expect(files.length).toBeGreaterThan(0);
-    expect(files.filter((file) => unapprovedDestruction(readFileSync(`db/migrations/${file}`, "utf8")))).toEqual([]);
-  });
+  it("holds for db/migrations", () => expect(unapprovedMigrations()).toEqual([]));
 
   it.each([
     "drop table turmas;",

@@ -134,6 +134,49 @@ describe("sendEmailTo", () => {
   });
 });
 
+const list = "Socia+Nexa@example.com, socia+gestora@example.com;\n gestor@arena.example";
+const sendIn = async (env: { AMBIENTE?: "homologacao" | "producao"; EMAIL_PERMITIDOS?: string }, to: string) => {
+  const binding = vi.fn<(message: Sent) => Promise<void>>().mockResolvedValue();
+  const EMAIL = { send: binding } as unknown as SendEmail;
+  const outcome = await sendEmailTo({ EMAIL, ...env }, { to, subject: "x", text: "y" }).then(() => "sent", (error: Error) => error.message);
+  expect(binding).toHaveBeenCalledTimes(outcome === "sent" ? 1 : 0);
+  return outcome;
+};
+const refused = "e-mail not sent: recipient not allowed";
+
+describe("in staging, only who is on the list", () => {
+  it.each(["socia+nexa@example.com", "SOCIA+GESTORA@example.com", "gestor@arena.example"])("writes to %s", async (to) => {
+    expect(await sendIn({ AMBIENTE: "homologacao", EMAIL_PERMITIDOS: list }, to)).toBe("sent");
+  });
+
+  it.each(["socia@example.com", "socia+outra@example.com", "gestor+nexa@arena.example", "nexa@example.com", "gestor@arena.example.com"])(
+    "does not write to %s, and does not repeat it",
+    async (to) => expect(await sendIn({ AMBIENTE: "homologacao", EMAIL_PERMITIDOS: list }, to)).toBe(refused),
+  );
+
+  it("nor with the plain address on the list and a suffix in the message", async () => {
+    expect(await sendIn({ AMBIENTE: "homologacao", EMAIL_PERMITIDOS: "socia@example.com" }, "socia+nexa@example.com")).toBe(refused);
+  });
+
+  it.each([undefined, "", " ,; "])("writes to nobody with the list %j", async (empty) => {
+    expect(await sendIn({ AMBIENTE: "homologacao", EMAIL_PERMITIDOS: empty }, "gestor@arena.example")).toBe(refused);
+  });
+
+  it("writes to anyone in production", async () => {
+    expect(await sendIn({ AMBIENTE: "producao" }, "pessoa@example.com")).toBe("sent");
+  });
+
+  it("writes to nobody from a build that does not know where it runs", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      expect(await sendIn({}, "pessoa@example.com")).toBe(refused);
+      expect(await sendIn({ AMBIENTE: "producao" }, "pessoa@example.com")).toBe("sent");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("the settings of a deploy", () => {
   const { rawConfig: app } = readRawConfig({ config: "wrangler.jsonc" });
   const { rawConfig: landing } = readRawConfig({ config: "wrangler.site.jsonc" });

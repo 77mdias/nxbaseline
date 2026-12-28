@@ -58,9 +58,23 @@ const ACCESS = "acesso@nxbaseline.wdias.tech";
 /** One address and nothing else: no space, control character or sign that a header gives a meaning to. */
 const ONE_ADDRESS = /^[^\s\p{C}@<>()[\],;:"\\]+@[^\s\p{C}@<>()[\],;:"\\]+$/u;
 
+/** The addresses staging may write to. Compared whole: with `nome@` here, `nome+outro@` still gets nothing. */
+const allowedInStaging = (env: Pick<Env, "EMAIL_PERMITIDOS">) =>
+  (env.EMAIL_PERMITIDOS ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
+
+/** False in staging without its list. The health check asks, so a deploy like that goes back. */
+export const canSendEmail = (env: Pick<Env, "AMBIENTE" | "EMAIL_PERMITIDOS">) =>
+  env.AMBIENTE !== "homologacao" || allowedInStaging(env).length > 0;
+
 /** For codes, invites and notices of the app. No error says who would get the message, or what it says. */
-export async function sendEmailTo(env: Pick<Env, "EMAIL" | "MAILPIT_URL">, { to, ...message }: Text & { to: string }): Promise<void> {
+export async function sendEmailTo(
+  env: Pick<Env, "EMAIL" | "MAILPIT_URL" | "AMBIENTE" | "EMAIL_PERMITIDOS">,
+  { to, ...message }: Text & { to: string },
+): Promise<void> {
   if (!ONE_ADDRESS.test(to)) throw new Error("e-mail not sent: invalid recipient");
+  // Only production and development write to anyone. A build that does not know where it runs writes to nobody.
+  const open = env.AMBIENTE === "producao" || (import.meta.env.DEV && !env.AMBIENTE);
+  if (!open && !allowedInStaging(env).includes(to.toLowerCase())) throw new Error("e-mail not sent: recipient not allowed");
   // The build of a deploy takes this block out, so no setting there can divert a message.
   if (import.meta.env.DEV && env.MAILPIT_URL) {
     const answer = await fetch(new URL("/api/v1/send", env.MAILPIT_URL), {
