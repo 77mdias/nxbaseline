@@ -6,7 +6,7 @@ import TermsPage, { metadata as termsHead } from "@/app/termos/page";
 
 describe.each([
   ["/privacidade/sistema", SystemPolicyPage, policyHead, "Política de Privacidade do NxBaseline", "Versão sistema-"],
-  ["/termos", TermsPage, termsHead, "Termos de Uso", "Versão termos-"],
+  ["/termos", TermsPage, termsHead, "Termos de Uso", "Versão rascunho-termos-"],
 ])("%s", (_, Page, head, title, version) => {
   const html = renderToString(<Page />);
 
