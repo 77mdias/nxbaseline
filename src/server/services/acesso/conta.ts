@@ -60,6 +60,12 @@ export async function checkNewPassword(
   if (await verifyPassword(conta.senha, senha)) throw new Refusal(refusals.senha_repetida);
 }
 
+/** Before something serious, from who is already in. */
+export async function checkOwnPassword(db: Db, contaId: string, senha: string): Promise<void> {
+  const conta = await findAccount(db, eq(user.id, contaId));
+  if (!(await verifyPassword(conta?.senha, senha))) throw new Refusal(refusals.senha_do_gestor);
+}
+
 type Event = (typeof registros_acesso.$inferInsert)["evento"];
 
 /** The access log the law asks for. */
