@@ -38,6 +38,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
+| `src/components/ui` | Componentes base. Sobre fundo Petróleo, Bola ou de atraso, a faixa leva `on-night`, `on-accent` ou `on-late`, que acertam a cor do foco |
 | `src/contracts` | Contratos entre telas e API |
 | `db/migrations` | SQL do dbmate |
 | `design-system`, `DESIGN.md` | Direção visual e tokens |
