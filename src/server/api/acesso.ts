@@ -199,6 +199,6 @@ acesso.post("/:arena/gestor/equipe", requireRole("gestor"), limitByAddress, smal
 
 acesso.delete("/:arena/gestor/equipe/:pessoa_id", requireRole("gestor"), async (c) => {
   const id = idOrNobody(c.req.param("pessoa_id"));
-  await inArena(c, c.var.acesso.arenaId, (tx) => removeManager(tx, asking(c), id));
-  return answer(c, "DELETE /:arena/gestor/equipe/:pessoa_id", { ok: true });
+  const sem_acesso = await inArena(c, c.var.acesso.arenaId, (tx) => removeManager(tx, asking(c), id));
+  return answer(c, "DELETE /:arena/gestor/equipe/:pessoa_id", { ok: true, sem_acesso });
 });

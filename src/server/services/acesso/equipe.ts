@@ -202,24 +202,30 @@ export async function inviteManager(
   return { arena: arena?.nome ?? "", token };
 }
 
+type WithoutAccess = AccessAnswer<"DELETE /:arena/gestor/equipe/:pessoa_id">["sem_acesso"];
+
 /**
- * Takes a manager away, never oneself, so one is always left. The links they could come back with go too. For who was only
- * invited, it voids that invite.
+ * Takes a manager away, never oneself, so one is always left. The links they could come back with go too, and so does the
+ * access of whoever last got a temporary password from them (A-73), which is who it returns. For who was only invited, it
+ * voids that invite.
  */
-export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoaId: string): Promise<void> {
+export async function removeManager(tx: Tx, { arenaId, contaId }: Asking, pessoaId: string): Promise<WithoutAccess> {
   const { eu, gestores } = await holdManagers(tx, contaId, pessoaId);
   if (!gestores.includes(pessoaId)) {
     const [voided] = await voidInvites(tx, "gestor", pessoaId);
     if (!voided) throw new Refusal(NO_PERSON);
     await record(tx, arenaId, eu, "convite_gestor_cancelado", "convites", voided.id);
-    return;
+    return [];
   }
   if (pessoaId === eu) throw new Refusal(refusals.ultimo_gestor);
+  // Before the invites: whoever accepts one with their own account holds the account, and then waits for the invite.
+  const semAcesso = await tx.execute<WithoutAccess[number]>(sql`select pessoa_id, nome, precisa from anular_provisorias_de(${pessoaId})`);
   // Before the link changes: `aceitar_convite` holds an invite and then may wait for a link of this account that is changing.
   const voided = await voidWaysBack(tx, pessoaId);
   await tx.update(vinculos).set({ situacao: "inativo" }).where(and(eq(vinculos.pessoa_id, pessoaId), isManager));
   await record(tx, arenaId, eu, "gestor_removido", "pessoas", pessoaId);
   await record(tx, arenaId, eu, "convite_anulado", "convites", ...voided.map(({ id }) => id));
+  return [...semAcesso];
 }
 
 /** Who made that person a manager, for the notice about it. Null when it was Nexa. */

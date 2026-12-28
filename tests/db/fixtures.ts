@@ -40,6 +40,12 @@ export async function makeAccount(kind: "com e-mail" | "sem e-mail"): Promise<st
   return id;
 }
 
+export async function makeNexaAccount(): Promise<string> {
+  const id = await makeAccount("com e-mail");
+  await owner`update "user" set admin_nexa = true where id = ${id}`;
+  return id;
+}
+
 export async function makePerson(arena: Id, telefone_contato: string | null = null): Promise<string> {
   const person = { arena_id: arena.id, nome: "Pessoa de Teste", telefone_contato, maior_de_idade: true };
   return only(await owner<Id[]>`insert into pessoas ${owner(person)} returning id`).id;

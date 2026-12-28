@@ -162,7 +162,7 @@ describe("registering an arena", () => {
     expect(await owner`select from arenas where organizacao_id = ${organizacao.id}`).toHaveLength(3);
   });
 
-  it.each(["convites:INSERT", "auditoria:INSERT"])("is undone as a whole when the invite fails, at %s, with nothing about it in the log", async (write) => {
+  it.each(["convites:INSERT", "auditoria:INSERT", "registros_nexa:INSERT"])("is undone as a whole when the invite fails, at %s, with nothing about it in the log", async (write) => {
     const lines = vi.spyOn(console, "log").mockImplementation(() => {});
     const organization = `Organização ${randomUUID()}`;
     const body = form({ organizacao: { tipo: "nova", nome: organization, plano: "pro" } });
@@ -245,6 +245,32 @@ describe("correcting an arena", () => {
     expect(await owner`select from pessoas where arena_id = ${id}`).toHaveLength(1);
     // The data of the arena can still be corrected.
     expect(arenaIn(await correct(id, { endereco: "Rua Nova, 2" }))).toMatchObject({ endereco: "Rua Nova, 2" });
+  });
+});
+
+describe("which account of Nexa did it (A-77)", () => {
+  it("is on record for each of the four actions, and nobody sees it in an answer", async () => {
+    const other = await makeNexa();
+    const { page: second, uri: secondUri } = await nexaSignedIn(other);
+    const body = form();
+    const { id } = arenaIn(await register(body));
+    const answers = [await second.call("PATCH /nexa/arenas/:id", { params: { id }, body: { endereco: "Rua Nova, 2", gestor: { nome: "Outra Pessoa", email: someone() } } })];
+    const person = await makePerson(await makeArena());
+    const change = { email_atual: person.email, email_novo: someone(), motivo: "perdeu_acesso", codigo: await freshCode(other, secondUri) };
+    answers.push(await second.call("POST /nexa/contas/trocar-email", { body: change }), await panel.call("GET /nexa/arenas"));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+
+    const [first, last] = await owner<{ id: string }[]>`select id from convites where arena_id = ${id} order by criado_em`;
+    const lines = await owner`select conta_id, acao, alvo_id from registros_nexa where conta_id in (${nexa.conta}, ${other.conta}) order by quando, acao`;
+    expect(lines).toEqual([
+      { conta_id: nexa.conta, acao: "arena_cadastrada", alvo_id: id },
+      { conta_id: nexa.conta, acao: "primeiro_gestor_convidado", alvo_id: first?.id },
+      { conta_id: other.conta, acao: "arena_corrigida", alvo_id: id },
+      { conta_id: other.conta, acao: "primeiro_gestor_convidado", alvo_id: last?.id },
+      // Of who asked, never of the person.
+      { conta_id: other.conta, acao: "email_trocado", alvo_id: person.conta },
+    ]);
+    for (const account of [nexa.conta, other.conta]) expect(JSON.stringify(answers)).not.toContain(account);
   });
 });
 

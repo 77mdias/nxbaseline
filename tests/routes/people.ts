@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { ArenaRole } from "@/contracts/acesso";
 import { hashPassword } from "@/server/auth/password";
-import { hashOf, makeAccount, makeArena, makeMember, only, owner, somePhone } from "../db/fixtures";
+import { hashOf, makeAccount, makeArena, makeMember, makeNexaAccount, only, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, nexaBrowser } from "./client";
 
 export type Arena = Awaited<ReturnType<typeof makeArena>>;
@@ -27,9 +27,8 @@ export async function makePerson(arena: Arena, papel: ArenaRole = "aluno", kind:
 export const emailOf = async (conta: string) => only(await owner<{ email: string }[]>`select email from "user" where id = ${conta}`).email;
 
 export async function makeNexa(): Promise<{ conta: string; email: string }> {
-  const conta = await makeAccount("com e-mail");
+  const conta = await makeNexaAccount();
   await setPassword(conta);
-  await owner`update "user" set admin_nexa = true where id = ${conta}`;
   return { conta, email: await emailOf(conta) };
 }
 

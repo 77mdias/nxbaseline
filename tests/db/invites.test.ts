@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Tx, withContext, withDb } from "@/server/db";
 import { convites, vinculos } from "@/server/db/schema";
 import { asApp, asAuth, asNexa, ownerUrl } from "./connection";
-import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makePerson, only, overlap, owner, somePhone } from "./fixtures";
+import { hashOf, makeAccount, makeArena, makeInvite, makeLink, makeMember, makeNexaAccount, makePerson, only, overlap, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
 type Declared = { termos?: boolean; maior?: boolean | null };
@@ -261,11 +261,12 @@ describe("in a transaction that began before the invite was made", () => {
     const [first, second] = [hashOf(randomUUID()), hashOf(randomUUID())];
     const invite = async (tx: Tx, token: string) =>
       only(await tx.execute<{ ok: boolean }>(sql`select convidar_primeiro_gestor(${empty.id}, 'Gestora', 'gestora@exemplo.example', ${token}) as ok`)).ok;
-    const waiting = asNexa(async (tx) => {
+    const nexa = await makeNexaAccount();
+    const waiting = asNexa(nexa, async (tx) => {
       const { pid } = only(await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`));
       // The other one starts later, gets there first, and holds the arena until this one waits for it.
       let mine: Promise<boolean> | undefined;
-      await asNexa(async (other) => {
+      await asNexa(nexa, async (other) => {
         expect(await invite(other, first)).toBe(true);
         mine = invite(tx, second);
         mine.catch(() => {});

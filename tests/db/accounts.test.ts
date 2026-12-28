@@ -1,15 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ArenaRole } from "@/contracts/acesso";
 import type { Tx } from "@/server/db";
-import { responsaveis, user, vinculos } from "@/server/db/schema";
+import { arenas, registros_nexa, responsaveis, user, vinculos } from "@/server/db/schema";
 import { asApp, asAuth, asNexa } from "./connection";
-import { hashOf, makeAccount, makeArena, makeLink, makeMember, makePerson, only, overlap, owner, somePhone } from "./fixtures";
+import { hashOf, makeAccount, makeArena, makeLink, makeMember, makeNexaAccount, makePerson, only, overlap, owner, somePhone } from "./fixtures";
 
 type Arena = Awaited<ReturnType<typeof makeArena>>;
 
 const violation = (constraint_name: string) => ({ cause: { code: "23514", constraint_name } });
+
+let nexa: string;
+beforeAll(async () => {
+  nexa = await makeNexaAccount();
+});
 
 let arena: Arena;
 beforeEach(async () => {
@@ -37,8 +42,8 @@ const passwordOf = async (conta: string) => only(await owner<{ password: string 
 
 type NewArena = { organizacao?: string; plano?: string };
 
-const register = ({ organizacao, plano = "pro" }: NewArena = {}) =>
-  asNexa(async (tx) => {
+const register = ({ organizacao, plano = "pro" }: NewArena = {}, by: string | undefined = nexa) =>
+  asNexa(by, async (tx) => {
     const slug = `arena-${randomUUID().slice(0, 8)}`;
     const rows = await tx.execute<{ id: string }>(
       sql`select cadastrar_arena(${organizacao ?? null}::uuid, 'Organização', ${plano}, 'Arena Nova', ${slug}, null, null, null) as id`,
@@ -47,18 +52,18 @@ const register = ({ organizacao, plano = "pro" }: NewArena = {}) =>
   });
 
 const listed = async (id: string) =>
-  (await asNexa(async (tx) => [...(await tx.execute<Record<string, unknown>>(sql`select * from listar_arenas()`))])).find((row) => row.id === id);
+  (await asNexa(undefined, async (tx) => [...(await tx.execute<Record<string, unknown>>(sql`select * from listar_arenas()`))])).find((row) => row.id === id);
 
-const invite = (id: string, token: string, email = "gestora@exemplo.example") =>
-  asNexa(async (tx) =>
+const invite = (id: string, token: string, email = "gestora@exemplo.example", by = nexa) =>
+  asNexa(by, async (tx) =>
     only(await tx.execute<{ ok: boolean }>(sql`select convidar_primeiro_gestor(${id}, 'Gestora', ${email}, ${token}) as ok`)).ok);
 
 const linksOf = (contaId?: string) => asAuth({ contaId }, async (tx) => [...(await tx.execute(sql`select * from meus_vinculos()`))]);
 
 const managersOf = (arenaId?: string) => asApp({ arenaId }, async (tx) => [...(await tx.execute(sql`select * from gestores_da_arena()`))]);
 
-const correct = (id: string, cnpj: string | null, endereco: string | null) =>
-  asNexa(async (tx) => only(await tx.execute<{ ok: boolean }>(sql`select corrigir_arena(${id}, ${cnpj}, ${endereco}, null) as ok`)).ok);
+const correct = (id: string, cnpj: string | null, endereco: string | null, by = nexa) =>
+  asNexa(by, async (tx) => only(await tx.execute<{ ok: boolean }>(sql`select corrigir_arena(${id}, ${cnpj}, ${endereco}, null) as ok`)).ok);
 
 describe("an account without a confirmed e-mail", () => {
   it("never manages, neither with a new role nor with a promotion", async () => {
@@ -332,6 +337,9 @@ describe("what a sign-in reads", () => {
   });
 });
 
+const recordChange = (conta: string, motivo: string | null, by = nexa) =>
+  asNexa(by, async (tx) => [...(await tx.execute(sql`select registrar_troca_email(${conta}, ${motivo})`))]);
+
 describe("a temporary password", () => {
   let gestor: Awaited<ReturnType<typeof makeMember>>;
   beforeEach(async () => {
@@ -416,12 +424,11 @@ describe("the Nexa panel", () => {
     await makeLink(arena, pessoa, conta, "socio");
     const there = await makeMember(other, "aluno", conta);
     await makeLink(left, await makePerson(left), conta, "aluno", "inativo");
-    const record = (motivo: string | null) => asNexa(async (tx) => [...(await tx.execute(sql`select registrar_troca_email(${conta}, ${motivo})`))]);
 
     for (const motivo of ["texto livre", "", null]) {
-      await expect(record(motivo)).rejects.toMatchObject({ cause: { constraint_name: "auditoria_motivo_check" } });
+      await expect(recordChange(conta, motivo)).rejects.toMatchObject({ cause: { constraint_name: "auditoria_motivo_check" } });
     }
-    expect(await record("perdeu_acesso")).toEqual([{ registrar_troca_email: null }]);
+    expect(await recordChange(conta, "perdeu_acesso")).toEqual([{ registrar_troca_email: null }]);
 
     const lines = await owner`select * from auditoria where arena_id in (${arena.id}, ${other.id}, ${left.id}) order by arena_id = ${other.id}`;
     const line = { quem_id: null, acao: "email_trocado_pela_nexa", entidade: "pessoas", campos_alterados: ["email"], motivo: "perdeu_acesso" };
@@ -433,7 +440,7 @@ describe("the Nexa panel", () => {
 
   it("takes the other role on purpose: nx_auth alone executes none of its functions", async () => {
     await expect(asAuth({}, (tx) => tx.execute(sql`select * from listar_arenas()`))).rejects.toMatchObject({ cause: { code: "42501" } });
-    await expect(asNexa((tx) => tx.execute(sql`select * from pessoas`))).rejects.toMatchObject({ cause: { code: "42501" } });
+    await expect(asNexa(nexa, (tx) => tx.execute(sql`select * from pessoas`))).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 
   it("registers arenas up to the limit of the plan, and corrects what the privacy terms need", async () => {
@@ -484,5 +491,118 @@ describe("the Nexa panel", () => {
       select a.quem_id, a.entidade, c.token_hash from auditoria a join convites c on c.arena_id = a.arena_id and c.id = a.entidade_id
       where a.arena_id = ${id} and a.acao = 'gestor_convidado_pela_nexa' order by c.token_hash = ${right}`;
     expect([...lines]).toEqual([wrong, right].map((token_hash) => ({ quem_id: null, entidade: "convites", token_hash })));
+  });
+});
+
+const recorded = async (...accounts: string[]) =>
+  (await owner`select conta_id, acao, alvo_id from registros_nexa where conta_id = any (${accounts}) order by quando`).map((line) => ({ ...line }));
+
+describe("which account of Nexa did what (A-77)", () => {
+  it("is on record for each action, and the trail of the arena still says only that it was Nexa", async () => {
+    const [one, two] = [await makeNexaAccount(), await makeNexaAccount()];
+    const { id } = await register({}, one);
+    await correct(id, null, "Rua Exemplo, 1", two);
+    await invite(id, hashOf(randomUUID()), "gestora@exemplo.example", one);
+    // The person is active in no arena, so no trail has a line about it.
+    const nobody = await makeAccount("com e-mail");
+    await recordChange(nobody, "perdeu_acesso", two);
+
+    const { convite } = only(await owner<{ convite: string }[]>`select id as convite from convites where arena_id = ${id}`);
+    expect(await recorded(one, two)).toEqual([
+      { conta_id: one, acao: "arena_cadastrada", alvo_id: id },
+      { conta_id: two, acao: "arena_corrigida", alvo_id: id },
+      { conta_id: one, acao: "primeiro_gestor_convidado", alvo_id: convite },
+      { conta_id: two, acao: "email_trocado", alvo_id: nobody },
+    ]);
+    const trail = await owner`select to_jsonb(a)::text as linha, quem_id, entidade_id from auditoria a where arena_id = ${id}`;
+    expect(trail).toMatchObject([{ quem_id: null, entidade_id: convite }]);
+    for (const account of [one, two]) expect(trail[0]?.linha).not.toContain(account);
+
+    // The line stays when the account goes away.
+    await owner`delete from "user" where id = ${two}`;
+    expect(await recorded(two)).toHaveLength(2);
+  });
+
+  it("leaves no line for what did not happen", async () => {
+    const by = await makeNexaAccount();
+    const { id } = await register();
+    await makeMember({ id }, "gestor");
+    expect([await correct(randomUUID(), null, "Rua Exemplo, 1", by), await invite(id, hashOf(randomUUID()), "gestora@exemplo.example", by)]).toEqual([false, false]);
+    await expect(recordChange(randomUUID(), "texto livre", by)).resolves.toHaveLength(1);
+    await expect(recordChange((await makeMember(arena, "aluno")).conta, "texto livre", by)).rejects.toMatchObject(violation("auditoria_motivo_check"));
+    expect((await recorded(by)).map(({ acao }) => acao)).toEqual(["email_trocado"]);
+  });
+
+  it("has to be known: without one, or with an account that is not of Nexa, nothing happens", async () => {
+    const { id } = await register();
+    const manager = await makeMember(arena, "gestor");
+    const count = async () => only(await owner`select (select count(*)::int from arenas where organizacao_id = a.organizacao_id) as arenas, a.endereco from arenas a where a.id = ${id}`);
+    const before = await count();
+    for (const by of ["", manager.conta, randomUUID()]) {
+      const attempts = [
+        () => register({}, by),
+        () => correct(id, null, "Rua Exemplo, 1", by),
+        () => invite(id, hashOf(randomUUID()), "gestora@exemplo.example", by),
+        () => recordChange(manager.conta, "perdeu_acesso", by),
+      ];
+      for (const attempt of attempts) await expect(attempt()).rejects.toMatchObject({ cause: { code: "42501", message: "só uma conta da Nexa faz isto" } });
+    }
+    expect(await count()).toEqual(before);
+    expect(await owner`select from convites where arena_id = ${id}`).toHaveLength(0);
+    expect(await owner`select from auditoria where arena_id = ${arena.id}`).toHaveLength(0);
+    expect(await recorded(manager.conta)).toEqual([]);
+  });
+
+  it("is out of reach of every role of the app", async () => {
+    const row = { conta_id: nexa, acao: "arena_corrigida", alvo_id: arena.id } as const;
+    const context = { arenaId: arena.id, contaId: nexa };
+    const roles = [(run: (tx: Tx) => Promise<unknown>) => asApp(context, run), (run: (tx: Tx) => Promise<unknown>) => asAuth(context, run), (run: (tx: Tx) => Promise<unknown>) => asNexa(nexa, run)];
+    const attempts = [
+      (tx: Tx) => tx.select().from(registros_nexa),
+      (tx: Tx) => tx.insert(registros_nexa).values(row),
+      (tx: Tx) => tx.update(registros_nexa).set(row),
+      (tx: Tx) => tx.delete(registros_nexa),
+      (tx: Tx) => tx.execute(sql`select conta_da_nexa()`),
+    ];
+    for (const as of roles) for (const attempt of attempts) await expect(as(attempt)).rejects.toMatchObject({ cause: { code: "42501" } });
+  });
+});
+
+const dateOf = async (id: string) => only(await owner<{ quando: Date | null }[]>`select primeiro_gestor_em as quando from arenas where id = ${id}`).quando;
+
+describe("the date of the first manager (A-52)", () => {
+  it("is saved once, when the first link of a manager is made, and only in that arena", async () => {
+    const other = await makeArena();
+    await makeMember(arena, "professor");
+    expect(await dateOf(arena.id)).toBeNull();
+    // By the owner of the database, as in the manual.
+    await makeMember(arena, "gestor");
+    const first = await dateOf(arena.id);
+    expect(first).toEqual(expect.any(Date));
+    await makeMember(arena, "gestor");
+    expect(await dateOf(arena.id)).toEqual(first);
+    expect(await dateOf(other.id)).toBeNull();
+  });
+
+  it("neither changes nor goes away, not even by the owner", async () => {
+    await makeMember(arena, "gestor");
+    for (const quando of [null, new Date(0)]) {
+      await expect(owner`update arenas set primeiro_gestor_em = ${quando} where id = ${arena.id}`).rejects.toMatchObject({ code: "23514", constraint_name: "arenas_primeiro_gestor_unico" });
+    }
+  });
+
+  it("goes on closing the invite of Nexa after the link is gone", async () => {
+    const { id } = await register();
+    const { conta } = await makeMember({ id }, "gestor");
+    await owner`delete from vinculos where conta_id = ${conta}`;
+    expect(await invite(id, hashOf(randomUUID()))).toBe(false);
+    expect(await listed(id)).toMatchObject({ teve_gestor: true });
+  });
+
+  it("is read by the app only in its own arena, and never written", async () => {
+    await makeMember(arena, "gestor");
+    await makeMember(await makeArena(), "gestor");
+    expect(await asApp({ arenaId: arena.id }, (tx) => tx.select({ id: arenas.id, quando: arenas.primeiro_gestor_em }).from(arenas))).toEqual([{ id: arena.id, quando: await dateOf(arena.id) }]);
+    await expect(asApp({ arenaId: arena.id }, (tx) => tx.update(arenas).set({ primeiro_gestor_em: null }))).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });

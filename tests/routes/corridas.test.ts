@@ -5,7 +5,7 @@ import { createCode } from "@/server/auth/codes";
 import { asAuth, hyperdrive } from "../db/connection";
 import { hashOf, makeArena, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env, type Reply } from "./client";
-import { mailTo } from "./mail";
+import { codeFor, mailTo } from "./mail";
 import { type Arena, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
@@ -253,6 +253,7 @@ describe("the first manager, invited again by Nexa", () => {
     it("accepted first: they come in, and Nexa hears that the arena has had a manager", async () => {
       const [accepted, invited] = await inLineFor(pessoa, () => accept(token, email, codigo), () => again(email));
       expect(accepted.status).toBe(200);
+      expect(await owner`select from arenas where id = ${arena.id} and primeiro_gestor_em is not null`).toHaveLength(1);
       expect(invited).toMatchObject({ status: 409, body: { erro: refusals.ja_teve_gestor } });
       expect(await rolesOf(pessoa)).toEqual(["gestor"]);
     });
@@ -316,6 +317,90 @@ describe("taking a manager away while an invite they kept is accepted (A-69)", (
     expect([accepted.status, removed.status]).toEqual([410, 200]);
     expect(await outcome()).toEqual({ aceito: false, anulado: true });
     expect(await rolesOf(pessoa)).toEqual([]);
+  });
+});
+
+const affected = ({ body }: Reply) => body.sem_acesso;
+
+describe("a temporary password in the hands of the manager who is taken away (A-73)", () => {
+  let student: Person;
+  const makeProvisional = (more = {}) => page(1).call("POST /:arena/gestor/pessoas/:id/senha-provisoria", { params: { arena: arena.slug, id: student.pessoa }, env: more });
+  const passwordOf = async () => only(await owner<{ password: string }[]>`select password from account where "userId" = ${student.conta}`).password;
+  const statusOf = async () => only(await owner`select "emailVerified" as confirmado from "user" where id = ${student.conta}`);
+  beforeEach(async () => {
+    student = await makePerson(arena, "aluno", "sem e-mail");
+  });
+
+  it("made first: the removal waits, and ends it", async () => {
+    const [made, removed] = await inOrder((slow) => makeProvisional(slow), () => remove(page(0), second.pessoa));
+    expect([made.status, removed.status]).toEqual([200, 200]);
+    expect(affected(removed)).toMatchObject([{ pessoa_id: student.pessoa, precisa: "provisoria" }]);
+    expect(await passwordOf()).toBe("");
+    expect((await browser().call("POST /entrar", { body: { login: student.telefone, senha: made.body.senha, arena: arena.slug } })).status).toBe(401);
+  });
+
+  it("taken away first: it waits, and is refused", async () => {
+    const before = await passwordOf();
+    const [removed, made] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => makeProvisional());
+    expect(removed.body).toEqual({ ok: true, sem_acesso: [] });
+    expect(made.body.erro).toEqual(refusals.provisoria);
+    expect(await passwordOf()).toBe(before);
+  });
+
+  describe("while an e-mail is being confirmed", () => {
+    let phone: Browser;
+    let email: string;
+    beforeEach(async () => {
+      const { body } = await makeProvisional();
+      phone = await signedIn(student.telefone, arena.slug, String(body.senha));
+      await phone.call("POST /senha/nova", { body: { como: "provisoria", senha: OTHER_PASSWORD } });
+      email = `${randomUUID()}@exemplo.example`;
+      await phone.call("POST /eu/email/codigo", { body: { senha_atual: OTHER_PASSWORD, email } });
+    });
+    const confirm = (more = {}) => phone.call("PUT /eu/email", { body: { email, codigo: codeFor(email), senha: PASSWORD }, env: more });
+
+    it("confirmed first: the removal waits, sees it, and ends what the account has here", async () => {
+      const [confirmed, removed] = await inOrder((slow) => confirm(slow), () => remove(page(0), second.pessoa), "user:UPDATE");
+      expect([confirmed.status, removed.status]).toEqual([200, 200]);
+      expect(affected(removed)).toMatchObject([{ pessoa_id: student.pessoa, precisa: "convite" }]);
+      expect(await rolesOf(student.pessoa)).toEqual([]);
+      expect(await statusOf()).toEqual({ confirmado: true });
+      expect((await phone.call("GET /eu/vinculos")).body).toEqual({ vinculos: [] });
+    });
+
+    it("taken away first: the code is no longer good, and the account keeps no e-mail", async () => {
+      const [removed, confirmed] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => confirm(), "account:UPDATE");
+      expect(affected(removed)).toMatchObject([{ pessoa_id: student.pessoa, precisa: "provisoria" }]);
+      expect(confirmed.body.erro).toEqual(refusals.codigo);
+      expect(await statusOf()).toEqual({ confirmado: false });
+      expect(await passwordOf()).toBe("");
+      expect((await phone.call("GET /eu")).status).toBe(401);
+    });
+
+    // Accepting with one's own account holds the account and then the invite; so does the removal.
+    describe("and then they accept an invite that the manager made", () => {
+      let token: string;
+      let use: (more?: object) => Promise<Reply>;
+      beforeEach(async () => {
+        await confirm();
+        token = await makeInvite(student.pessoa);
+        const codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), student.conta], student.conta));
+        use = (more = {}) => phone.call("POST /:arena/convites/:token", { params: { arena: arena.slug, token }, body: { como: "conta", codigo, senha: OTHER_PASSWORD }, env: more });
+      });
+
+      it("accepted first: the removal waits, and ends the new access too", async () => {
+        const [accepted, removed] = await inOrder((slow) => use(slow), () => remove(page(0), second.pessoa), "account:UPDATE");
+        expect([accepted.status, removed.status]).toEqual([200, 200]);
+        expect(affected(removed)).toMatchObject([{ pessoa_id: student.pessoa, precisa: "convite" }]);
+        expect(await rolesOf(student.pessoa)).toEqual([]);
+      });
+
+      it("taken away first: the invite is no longer good", async () => {
+        const [removed, accepted] = await inOrder((slow) => remove(page(0), second.pessoa, slow), () => use());
+        expect([removed.status, accepted.status]).toEqual([200, 410]);
+        expect(await rolesOf(student.pessoa)).toEqual([]);
+      });
+    });
   });
 });
 

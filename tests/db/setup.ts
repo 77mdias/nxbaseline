@@ -35,7 +35,7 @@ const FAILURES = `
     tabela text;
   begin
     foreach tabela in array array['user', 'account', 'session', 'verification', 'registros_acesso', 'vinculos',
-                                  'logins_telefone', 'aceites', 'auditoria', 'convites'] loop
+                                  'logins_telefone', 'aceites', 'auditoria', 'convites', 'registros_nexa'] loop
       execute format('create trigger teste_falhar after insert or update or delete on %I for each row execute function teste.falhar()', tabela);
     end loop;
   end $$;
