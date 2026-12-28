@@ -34,6 +34,8 @@ const newAccount = (codigo: string, more: object = {}) => ({ como: "email", emai
 const withAccount = (codigo: string, more: object = {}) => ({ como: "conta", codigo, senha: OTHER_PASSWORD, ...more });
 const byPhone = { como: "telefone", senha: PASSWORD, termos: true };
 
+/** The row of the code for that e-mail. Other files of tests have theirs in the same table. */
+const identifier = () => keyedHash(env, ["aceitar_convite", hashOf(token), email]);
 const links = (id = pessoa) => owner`select conta_id, papel, situacao from vinculos where pessoa_id = ${id}`;
 const accountsWith = (address: string) => owner`select from "user" where email = ${address}`;
 
@@ -86,7 +88,7 @@ describe("a new account with e-mail", () => {
     const code = codeFor(email);
     expect((await accept(newAccount(code), browser(), at(otherInvite))).body.erro).toEqual(refusals.codigo);
     expect((await accept(newAccount(code, { email: `x${email}` }))).body.erro).toEqual(refusals.codigo);
-    const [row] = await owner`select identifier, value, conta_id from verification order by "createdAt" desc limit 1`;
+    const [row] = await owner`select identifier, value, conta_id from verification where identifier = ${identifier()}`;
     expect(row).toMatchObject({ conta_id: null });
     for (const secret of [email, code, token]) expect(JSON.stringify(row)).not.toContain(secret);
     expect((await accept(newAccount(code))).status).toBe(200);
@@ -98,7 +100,7 @@ describe("a new account with e-mail", () => {
     await ask({ email });
     const second = codeFor(email);
     expect((await accept(newAccount(first === second ? otherThan(first) : first))).body.erro).toEqual(refusals.codigo);
-    await owner`update verification set "expiresAt" = "expiresAt" - interval '15 minutes' where conta_id is null`;
+    await owner`update verification set "expiresAt" = "expiresAt" - interval '15 minutes' where identifier = ${identifier()}`;
     expect((await accept(newAccount(second))).body.erro).toEqual(refusals.codigo);
   });
 
@@ -106,7 +108,7 @@ describe("a new account with e-mail", () => {
     const before = mailTo(email).length;
     await Promise.all([1, 2, 3].map(() => ask({ email })));
     expect(mailTo(email)).toHaveLength(before + 3);
-    expect(await owner`select from verification where conta_id is null and identifier = ${keyedHash(env, ["aceitar_convite", hashOf(token), email])}`).toHaveLength(1);
+    expect(await owner`select from verification where identifier = ${identifier()}`).toHaveLength(1);
     const codes = [...new Set(mailTo(email).map(({ text }) => /^\d{6}$/m.exec(text)?.[0] ?? ""))];
     const statuses = [];
     for (const code of codes) statuses.push((await accept(newAccount(code))).status);

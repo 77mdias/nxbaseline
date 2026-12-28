@@ -90,6 +90,38 @@ describe("two managers who remove each other", () => {
   });
 });
 
+/** `now()` is when a transaction began: to a request that waited, what was made `meanwhile` is from the future. */
+const whileWaiting = async <T>(request: () => Promise<T>, meanwhile: () => Promise<unknown>): Promise<T> => {
+  let answer: Promise<T> | undefined;
+  await owner.begin(async (tx) => {
+    const [{ pid } = { pid: 0 }] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    await tx`select from vinculos where arena_id = ${arena.id} for update`;
+    answer = request();
+    await expect.poll(async () => (await owner`select from pg_stat_activity where ${pid} = any (pg_blocking_pids(pid))`).length, { timeout: 20_000 }).toBe(1);
+    await meanwhile();
+  });
+  return answer as Promise<T>;
+};
+
+describe("an invite made while another request waits for its turn", () => {
+  it("is replaced by the one that comes after", async () => {
+    const pessoa = await makeRecord(arena, somePhone());
+    const invite = () => page(0).call("POST /:arena/gestor/pessoas/:id/convite", { params: { arena: arena.slug, id: pessoa }, body: { papel: "aluno" } });
+    const { status } = await whileWaiting(invite, () => makeToken(arena, pessoa));
+    expect(status).toBe(200);
+    expect(await owner`select from convites where pessoa_id = ${pessoa} and anulado_em is null`).toHaveLength(1);
+    expect(await owner`select from convites where pessoa_id = ${pessoa}`).toHaveLength(2);
+  });
+
+  it("is voided when the request takes a manager away", async () => {
+    const pessoa = await makeRecord(arena, somePhone());
+    const { status } = await whileWaiting(() => remove(page(0), second.pessoa), () => makeToken(arena, pessoa, "gestor"));
+    expect(status).toBe(200);
+    expect(await managers()).toBe(1);
+    expect(await owner`select from convites where pessoa_id = ${pessoa} and anulado_em is null`).toHaveLength(0);
+  });
+});
+
 describe("voiding the invite of a manager while the person accepts it", () => {
   let email: string;
   let token: string;

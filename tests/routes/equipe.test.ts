@@ -61,8 +61,8 @@ describe("the invite a manager sends", () => {
 
   it("works when several are made at the same moment: only one stays open", async () => {
     const pessoa = await makeRecord(arena, somePhone());
-    const answers = await Promise.all([1, 2, 3].map(() => invite(pessoa)));
-    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+    const answers = await Promise.all([1, 2, 3, 4, 5].map(() => invite(pessoa)));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200]);
     expect(await owner`select from convites where pessoa_id = ${pessoa} and anulado_em is null`).toHaveLength(1);
   });
 });
