@@ -1,7 +1,10 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { findTargetHandler } from "hono/utils/handler";
 import { ERROR_STATUS, type ErrorBody, type ErrorCode } from "@/contracts/error";
+import { refusals } from "@/contracts/acesso";
+import { readSession } from "../auth/session";
 import type { ApiEnv } from "../env";
+import { NO_SESSION } from "../refusal";
 
 /**
  * `publico` needs nothing, `conta` needs a session, `nexa` the Nexa panel session, `webhook` its own
@@ -24,11 +27,28 @@ export function fail(c: Context, codigo: ErrorCode, mensagem: string, campos?: R
   return c.json({ erro: { codigo, mensagem, campos } } satisfies ErrorBody, ERROR_STATUS[codigo]);
 }
 
-/** First handler of every route. A route without it fails `tests/unit/guards.test.ts`. */
+const refuse = (c: Context, { codigo, mensagem, campos }: ErrorBody["erro"]) => fail(c, codigo, mensagem, campos);
+
+/**
+ * First handler of every route. A route without it fails `tests/unit/guards.test.ts`. Session, arena, role and link are
+ * read from the database at every request, and the arena is always the one in the path.
+ */
 export function requireRole(...roles: [Role, ...Role[]]): MiddlewareHandler<ApiEnv> {
+  const allowed: ReadonlySet<string> = new Set(roles);
   const guard: MiddlewareHandler<ApiEnv> = async (c, next) => {
-    // shortcut: there is no session yet, so only public routes open; B1.1 checks session and role here.
-    if (!roles.includes("publico")) return fail(c, "sem_sessao", "Entre para continuar.");
+    if (allowed.has("publico")) return next();
+    const sessao = await readSession(c);
+    if (!sessao) return refuse(c, NO_SESSION);
+    if (sessao.trocarSenha) return refuse(c, refusals.trocar_senha);
+    c.set("sessao", sessao);
+    if (allowed.has("conta") || (allowed.has("nexa") && sessao.nexa)) return next();
+
+    const links = sessao.vinculos.filter(({ slug, papel }) => slug === c.req.param("arena") && allowed.has(papel));
+    if (links.length === 0) return fail(c, "sem_permissao", "Você não tem acesso a esta página.");
+    // A manager needs a recent sign-in. Without it, whoever has another role here goes on with that one.
+    const link = links.find(({ papel }) => papel === "gestor" && sessao.recente) ?? links.find(({ papel }) => papel !== "gestor");
+    if (!link) return refuse(c, NO_SESSION);
+    c.set("acesso", { arenaId: link.arena_id, papel: link.papel });
     await next();
   };
   declaredRoles.set(guard, roles);

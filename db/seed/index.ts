@@ -3,6 +3,7 @@
  * It also gives the app roles a password, so the app connects as they do in production, never as a superuser.
  */
 import postgres from "postgres";
+import { hashPassword } from "../../src/server/auth/password.ts";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "db"]);
 
@@ -22,6 +23,12 @@ const ARENA = uuid("a", 1);
 const OTHER = uuid("a", 2);
 
 const phone = (number: number) => `+551190000000${number}`;
+
+/**
+ * One for every example account, long enough for the one of Nexa. It protects nothing: the seed refuses any database that
+ * is not of this machine.
+ */
+export const EXAMPLE_PASSWORD = "so-para-desenvolver-aqui";
 
 /** `email` is null in an account that signs in only by phone. */
 const accounts = [
@@ -82,8 +89,8 @@ export async function seed(url: string): Promise<boolean> {
           admin_nexa,
         })),
       )}`;
-      // shortcut: no password, so nobody signs in yet; B1.1 fills it in with the hash function it creates.
-      await sql`insert into account ${sql(accounts.map(({ id }) => ({ userId: id, accountId: id, providerId: "credential" })))}`;
+      const password = await hashPassword(EXAMPLE_PASSWORD);
+      await sql`insert into account ${sql(accounts.map(({ id }) => ({ userId: id, accountId: id, providerId: "credential", password })))}`;
 
       await sql`insert into pessoas ${sql(
         people.map((person) => ({

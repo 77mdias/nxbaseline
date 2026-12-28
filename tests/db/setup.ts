@@ -9,6 +9,36 @@ declare module "vitest" {
   }
 }
 
+/**
+ * Lets a test break one write, to prove that everything else goes away with it. A connection that sets `teste.falhar` to
+ * `session:INSERT` fails right after that write, and with `session:DELETE:<id>`, only on that row. `commit` waits for the
+ * end. It only exists in the database of the tests, and does nothing while the setting is empty.
+ */
+const FAILURES = `
+  create schema teste;
+  create function teste.falhar() returns trigger language plpgsql as $$
+  declare
+    escrita text := tg_table_name || ':' || tg_op;
+    linha jsonb := to_jsonb(coalesce(new, old));
+  begin
+    if current_setting('teste.falhar', true) in (escrita, escrita || ':' || coalesce(linha ->> 'id', ''), tg_argv[0]) then
+      raise exception 'falha de teste em %', escrita;
+    end if;
+    return null;
+  end $$;
+  do $$
+  declare
+    tabela text;
+  begin
+    foreach tabela in array array['user', 'account', 'session', 'verification', 'registros_acesso', 'vinculos',
+                                  'logins_telefone', 'aceites', 'auditoria', 'convites'] loop
+      execute format('create trigger teste_falhar after insert or update or delete on %I for each row execute function teste.falhar()', tabela);
+    end loop;
+  end $$;
+  create constraint trigger teste_falhar_no_fim after insert on session deferrable initially deferred
+    for each row execute function teste.falhar('commit');
+`;
+
 /** One database for each run, with the real migrations, so tests may save rows and never touch development data. */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const name = `nx_teste_${process.pid}`;
@@ -17,6 +47,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   try {
     dbmate("db:migrate", url);
     await openRoles(owner);
+    await owner.unsafe(FAILURES);
   } catch (error) {
     await owner.end();
     await dropDatabase(name);

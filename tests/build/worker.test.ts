@@ -125,5 +125,6 @@ it("runs the cron, which goes through the queue and comes back to the same Worke
   const response = await fetch(`${origin}/cdn-cgi/local/scheduled?format=json`);
   expect(await response.json()).toMatchObject({ outcome: "ok" });
   const line = await server.printed(/(\{"evento":"tarefa".*\})/, "the queue", 20);
-  expect(JSON.parse(line)).toMatchObject({ codigo: "rotina_global", resultado: "ok" });
+  // Without a database here the routine itself fails; what it does is in tests/db/discard.test.ts.
+  expect(JSON.parse(line)).toMatchObject({ codigo: "rotina_global", resultado: "falhou" });
 });
