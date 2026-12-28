@@ -4,6 +4,9 @@ import { startDailyRoutine } from "@/server/jobs";
 import { consumeTasks } from "@/server/queues";
 import type { Task } from "@/server/queues/task";
 
+// The steps of the routine that reach the database are proved in tests/db.
+vi.mock("@/server/jobs/descarte-acesso", () => ({ descarteAcesso: async () => {} }));
+
 const env = {} as Env;
 
 function message(body: Task | null) {

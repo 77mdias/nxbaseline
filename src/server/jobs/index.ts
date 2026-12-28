@@ -1,13 +1,14 @@
 import type { Env } from "../env";
 import type { Task, TaskHandler } from "../queues/task";
 import { conferencia } from "./conferencia";
+import { descarteAcesso } from "./descarte-acesso";
 import { descarteDemo } from "./descarte-demo";
 import { regua } from "./regua";
 import { trancamento } from "./trancamento";
 
 /** Steps of the daily routine, already registered. A step may run twice: the queue retries the message. */
 const arenaSteps: TaskHandler[] = [trancamento, conferencia, regua];
-const globalSteps: TaskHandler[] = [descarteDemo];
+const globalSteps: TaskHandler[] = [descarteDemo, descarteAcesso];
 
 /** One broken step does not hold back the others; the message still fails, so the queue retries it. */
 async function runSteps(steps: TaskHandler[], task: Task, env: Env): Promise<void> {
