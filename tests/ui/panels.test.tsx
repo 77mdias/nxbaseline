@@ -9,13 +9,17 @@ import MyClassesPage from "@/app/[arena]/eu/aulas/page";
 import MemberCardPage from "@/app/[arena]/eu/carteirinha/page";
 import MemberLayout from "@/app/[arena]/eu/layout";
 import MemberPage from "@/app/[arena]/eu/page";
+import TeamPage from "@/app/[arena]/gestor/equipe/page";
 import ManagerLayout from "@/app/[arena]/gestor/layout";
 import TodayPage from "@/app/[arena]/gestor/page";
+import { GET as readManifest } from "@/app/[arena]/manifest.webmanifest/route";
 import ArenaEntryPage from "@/app/[arena]/page";
 import ClassesPage from "@/app/[arena]/professor/aulas/page";
 import ChooseAccessPage from "@/app/entrar/acessos/page";
 import EntryPage from "@/app/entrar/page";
 import { refusals } from "@/contracts/acesso";
+import { accessExamples } from "@/contracts/acesso-exemplos";
+import { SUPPORT_CONTACT } from "@/lib/support";
 import { api } from "../simulator/api";
 
 /** The pages as the server runs them, over the simulated API. */
@@ -59,6 +63,9 @@ async function visit(page: unknown, who: string, { arena = "arena-exemplo", toke
   }
 }
 
+const manifestOf = (arena: string) => readManifest(new Request("http://localhost"), { params: Promise.resolve({ arena }) });
+const manifestLink = () => document.querySelector('link[rel="manifest"]')?.getAttribute("href");
+
 const layout = (who: string) => visit((props: object) => ManagerLayout({ ...props, children: <h1>dentro</h1> } as never), who);
 
 const shell = async (who: string, Layout = MemberLayout) => {
@@ -83,6 +90,13 @@ describe("a panel opens only for who has the role in that arena", () => {
     ["a manager, today", TodayPage, "gestor", "Hoje"],
     ["a student at the manager's", TodayPage, "aluno", "403"],
     ["a teacher at the manager's", TodayPage, "professor", "403"],
+    ["a manager, the managers", TeamPage, "gestor", "Gestores"],
+    ["a student at the managers", TeamPage, "aluno", "403"],
+    ["a manager of another arena at the managers", TeamPage, "fora", "403"],
+    ["a manager, the managers, when only they cannot be read", TeamPage, "semequipe", "Não deu para carregar. Seus dados estão salvos."],
+    ["a manager with an old sign-in, the managers", TeamPage, "antiga", "to /arena-exemplo?aviso=sessao&volta=%2Farena-exemplo%2Fgestor%2Fequipe"],
+    ["a manager with an old sign-in, the account", AccountPage, "antiga", "Minha conta"],
+    ["the same one, who is a student too, the account", AccountPage, "antigo", "Minha conta"],
     ["a teacher, the classes", ClassesPage, "professor", "Turmas"],
     ["a manager at the teacher's", ClassesPage, "gestor", "403"],
     ["a student, the classes", MyClassesPage, "aluno", "Aulas"],
@@ -164,6 +178,36 @@ it("an invite says whose account is open, and one that is not good is a 404", as
   expect(await visit(InvitePage, "", { token: "vencido" })).toBe("404");
 });
 
+it("an invite with too many attempts does not send anybody to recover a password", async () => {
+  person.is = "";
+  const { readInvite } = await import("@/lib/access");
+  vi.spyOn(api, "request").mockResolvedValueOnce(Response.json({ erro: refusals.tentativas }, { status: 429 }));
+  expect((await readInvite("arena-exemplo", "aluno")).code).toBe("muitas_tentativas");
+  vi.spyOn(api, "request").mockResolvedValueOnce(Response.json({ erro: refusals.tentativas }, { status: 429 }));
+  render(await InvitePage({ params: Promise.resolve({ arena: "arena-exemplo", token: "aluno" }) }));
+  expect(screen.getByText("Muitas tentativas. Espere 15 minutos e tente de novo.")).toBeTruthy();
+});
+
+describe("the app of an arena", () => {
+  it("has its name, an id of its own, and a scope that no other arena fits in", async () => {
+    const response = await manifestOf("arena-exemplo");
+    expect(response.headers.get("Content-Type")).toBe("application/manifest+json");
+    const manifest = (await response.json()) as Record<string, string>;
+    expect(manifest).toMatchObject({ name: "Arena Exemplo", id: "/arena-exemplo/", start_url: "/arena-exemplo/", scope: "/arena-exemplo/", display: "standalone" });
+    expect("/arena-exemplo-2/gestor".startsWith(manifest.scope ?? "")).toBe(false);
+    await expect(manifestOf("nao-existe")).rejects.toThrow("404");
+  });
+
+  it("is offered by the panels, and not by the sign-in", async () => {
+    person.is = "";
+    const { unmount } = render(await ArenaEntryPage({ params: Promise.resolve({ arena: "arena-exemplo" }), searchParams: Promise.resolve({}) }));
+    expect(manifestLink()).toBeUndefined();
+    unmount();
+    await shell("aluno");
+    expect(manifestLink()).toBe("/arena-exemplo/manifest.webmanifest");
+  });
+});
+
 describe("the shell", () => {
   it("has two screens for who is a student and a member, and one for the others", async () => {
     const { unmount } = await shell("dupla");
@@ -175,7 +219,8 @@ describe("the shell", () => {
     expect(screen.getByRole("link", { name: "Minha conta" })).toBeTruthy();
     unmount();
     await shell("gestor", ManagerLayout);
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["", "Hoje"]);
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["", "Hoje", "Gestores"]);
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Hoje", "Ajustes", "Gestores"]);
   });
 
   it("welcomes whoever comes from an invite, once", async () => {
@@ -202,6 +247,87 @@ describe("the shell", () => {
 });
 
 describe("my account", () => {
+  it("says who decides about the data, and the rest stays when that cannot be read", async () => {
+    const { unmount } = await open("aluno");
+    expect(screen.getByText("Na Arena Exemplo, quem decide sobre os seus dados é a arena.")).toBeTruthy();
+    expect(screen.getAllByRole("definition").map((line) => line.textContent)).toEqual(["Arena Exemplo", "11.222.333/0001-81", "privacidade@arena.example"]);
+    expect(screen.getByRole("link", { name: "Política de Privacidade" }).getAttribute("href")).toBe("/privacidade/sistema");
+    expect(screen.getByRole("link", { name: "Termos de Uso" }).getAttribute("href")).toBe("/termos");
+    unmount();
+
+    await open("semcontato");
+    expect(screen.getByRole("heading", { name: "Minha conta" })).toBeTruthy();
+    expect(screen.getByText("Não deu para carregar os dados da arena.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Trocar e-mail" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Termos de Uso" })).toBeTruthy();
+    // Again, only this part: without internet, and then with it.
+    const request = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", request);
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Não deu para carregar os dados da arena.")).toBeTruthy();
+    request.mockResolvedValueOnce(Response.json(accessExamples["GET /:arena/privacidade"].respostas.com_os_dois));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("11.222.333/0001-81")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Quem cuida dos seus dados");
+    expect(request.mock.lastCall?.[0]).toBe("/api/v1/arena-exemplo/privacidade");
+    expect(request.mock.lastCall?.[1]?.body).toBeUndefined();
+  });
+
+  it.each([
+    ["the CNPJ", "semcnpj", ["Arena Exemplo", "privacidade@arena.example"], "Para saber o CNPJ da arena, procure"],
+    ["the contact", "sofala", ["Arena Exemplo", "11.222.333/0001-81"], "Para falar sobre os seus dados, procure"],
+    ["both", "modelo", ["Quadra Modelo"], "Para saber o CNPJ da arena ou falar sobre os seus dados, procure"],
+  ])("without %s says who to ask", async (_, who, lines, reason) => {
+    person.is = who;
+    const arena = who === "modelo" ? "quadra-modelo" : "arena-exemplo";
+    const { container } = render(await AccountPage({ params: Promise.resolve({ arena }), searchParams: Promise.resolve({}) }));
+    expect(screen.getAllByRole("definition").map((line) => line.textContent)).toEqual(lines);
+    expect(container.textContent).toContain(`${reason} a recepção ou escreva para ${SUPPORT_CONTACT}.`);
+    expect(screen.getByRole("link", { name: SUPPORT_CONTACT }).getAttribute("href")).toBe(`mailto:${SUPPORT_CONTACT}`);
+  });
+
+  it("asks a manager with an old sign-in to sign in again only for the data of the arena", async () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true })));
+    await open("antiga");
+    expect(screen.getByText("Para ver os dados da arena, entre de novo.")).toBeTruthy();
+    expect(screen.queryByRole("definition")).toBeNull();
+    // To the form, even with the session open, and back here after it.
+    const again = screen.getByRole("link", { name: "Entrar de novo" }).getAttribute("href") ?? "";
+    expect(again).toBe("/arena-exemplo?aviso=sessao&volta=%2Farena-exemplo%2Fconta");
+    expect(screen.getByRole("button", { name: "Trocar e-mail" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    expect(assign).toHaveBeenCalledExactlyOnceWith("/arena-exemplo?aviso=saiu");
+    expect(await visit(ArenaEntryPage, "antiga", { query: again.split("?")[1] })).toBe("Entre na Arena Exemplo.");
+  });
+
+  it("still signs out when the account cannot be read", async () => {
+    await open("semconta");
+    expect(screen.getByRole("heading", { name: "Não deu para carregar. Seus dados estão salvos." })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Trocar e-mail" })).toBeNull();
+  });
+
+  it("shows the phone of each arena, masked", async () => {
+    await open("aluno");
+    expect(screen.getByText("(••) •••••-0001")).toBeTruthy();
+    expect(screen.getByText("Vale só na Arena Exemplo. Este número não muda por aqui.")).toBeTruthy();
+  });
+
+  it.each([
+    ["pessoa", "aluno", "Pelo menos 8 caracteres."],
+    ["gestor, also of another arena", "fora", "Gestor usa uma senha de pelo menos 12 caracteres."],
+  ])("has the rule of %s for the new password", async (_, who, rule) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({ enviado_para: "n•••o@exemplo.example" })));
+    await open(who);
+    await userEvent.click(screen.getByRole("button", { name: "Trocar e-mail" }));
+    await userEvent.type(screen.getByLabelText("Senha atual"), "a de agora");
+    await userEvent.type(screen.getByLabelText("E-mail novo"), "novo@exemplo.example");
+    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText(rule)).toBeTruthy();
+  });
+
   it("offers another access only to who has one, inside the panel the person came from", async () => {
     const { unmount } = await open("aluno", "gestor");
     expect(screen.queryByRole("link", { name: "Trocar de acesso" })).toBeNull();

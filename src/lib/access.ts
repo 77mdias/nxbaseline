@@ -44,23 +44,30 @@ export async function readInvite(arena: string, token: string) {
   return read("GET /:arena/convites/:token", path, ["link_invalido", "muitas_tentativas"]);
 }
 
+const orNothing = (error: unknown) => {
+  if (error instanceof ApiFailed) return null;
+  throw error;
+};
+
 /** How the account signs in, or null without a session. */
+export const readMe = async () => (await read("GET /eu", "eu", ["sem_sessao", "trocar_senha"])).answer ?? null;
+
+/** One line that says whose account is open, or null without a session. */
 export async function readAccount(): Promise<string | null> {
-  const { answer } = await read("GET /eu", "eu", ["sem_sessao", "trocar_senha"]);
-  return answer ? (answer.email ?? answer.telefones[0]?.telefone ?? "") : null;
+  const me = await readMe();
+  return me && (me.email ?? me.telefones[0]?.telefone ?? "");
 }
 
-export type Entrance = { arena: Link["arena"]; roles: ArenaRole[]; links: Link[] };
+/** Who decides about the data of the person. Null when the API failed: what is around it still opens. */
+export const readController = (arena: string) =>
+  read("GET /:arena/privacidade", `${arena}/privacidade`, ["sem_sessao"]).catch(orNothing);
 
-/**
- * The manager routes ask for a sign-in of the last 7 days, while `GET /eu/vinculos` still answers for 30.
- * shortcut: no screen of the panel reads anything yet, so this asks for the team, the only read a manager has, and only
- * keeps the refusal: no name of it reaches the page. Drop it when "Hoje" has a read of its own.
- */
-const managerRefusal = cache(
-  async (arena: string) =>
-    (await read("GET /:arena/gestor/equipe", `${arena}/gestor/equipe`, ["sem_sessao", "sem_permissao"])).code,
+/** Who manages the arena, or why it does not open. Null when the API failed. Once for each page: `findEntrance` asks too. */
+export const readTeam = cache((arena: string) =>
+  read("GET /:arena/gestor/equipe", `${arena}/gestor/equipe`, ["sem_sessao", "sem_permissao"]).catch(orNothing),
 );
+
+export type Entrance = { arena: Link["arena"]; roles: ArenaRole[]; links: Link[] };
 
 /** What the person is in the arena, or null when they have to sign in again. Without any of the roles there, 403. */
 export async function findEntrance(name: string, roles: readonly ArenaRole[]): Promise<Entrance | null> {
@@ -70,7 +77,10 @@ export async function findEntrance(name: string, roles: readonly ArenaRole[]): P
   if (links === "trocar_senha") redirect(`/${name}/criar-senha`);
   const mine = links.filter((link) => link.arena.slug === name && roles.includes(link.papel));
   if (!mine[0]) forbidden();
-  const refusal = roles.every((role) => role === "gestor") && (await managerRefusal(name));
+  // The routes of a manager ask for a sign-in of the last 7 days, while `GET /eu/vinculos` still answers for 30.
+  // shortcut: "Hoje" reads nothing yet, so every page of the panel asks for the team, and only "Gestores" shows it. Drop
+  // it when "Hoje" has a read of its own.
+  const refusal = roles.every((role) => role === "gestor") && (await readTeam(name))?.code;
   if (refusal === "sem_sessao") return null;
   if (refusal === "sem_permissao") forbidden();
   return { arena: mine[0].arena, roles: mine.map(({ papel }) => papel), links };

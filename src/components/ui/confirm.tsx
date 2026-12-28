@@ -32,25 +32,21 @@ export function useConfirm(): [ReactNode, (question: Question) => Promise<boolea
     };
   }, [justClosed]);
 
-  function close(result: string) {
+  function close(yes: boolean) {
     setAsked(undefined);
     setJustClosed(true);
-    asked?.answer(result === "yes");
+    asked?.answer(yes);
   }
 
   const box = asked && (
-    <Dialog onClose={close} title={asked.title}>
-      {(shut) => (
-        <>
-          <div className="grid gap-2 wrap-anywhere">{asked.body}</div>
-          <div className="flex flex-wrap gap-x-5 gap-y-3 max-sm:flex-col">
-            <Button onClick={() => shut("yes")}>{asked.yes}</Button>
-            <Button className="min-h-12.5!" onClick={() => shut()} variant="outline">
-              {asked.no ?? "Voltar"}
-            </Button>
-          </div>
-        </>
-      )}
+    <Dialog onClose={() => close(false)} title={asked.title}>
+      <div className="grid gap-2 wrap-anywhere">{asked.body}</div>
+      <div className="flex flex-wrap gap-x-5 gap-y-3 max-sm:flex-col">
+        <Button onClick={() => close(true)}>{asked.yes}</Button>
+        <Button className="min-h-12.5!" onClick={() => close(false)} variant="outline">
+          {asked.no ?? "Voltar"}
+        </Button>
+      </div>
     </Dialog>
   );
   return [box, ask];

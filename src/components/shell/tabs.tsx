@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { MenuItem } from "../menu";
 import { Icon } from "../ui/icon";
 
@@ -24,19 +24,22 @@ export function Tabs({ base, items, side, children }: { base: string; items: Men
       className={`${items.length > 1 ? "max-lg:fixed" : "max-lg:hidden"} inset-x-0 bottom-0 z-5 border-border max-lg:border-t-2 max-lg:bg-surface max-lg:pb-[env(safe-area-inset-bottom)] max-lg:text-text max-lg:on-light`}
     >
       <ul className={`flex ${side ? "lg:flex-col lg:gap-1" : "lg:gap-2"}`}>
-        {items.map(({ label, segment, icon }) => {
+        {items.map(({ label, segment, icon, group }, index) => {
           const href = segment ? `${base}/${segment}` : base;
           return (
-            <li className="max-lg:flex-1" key={segment}>
-              <a
-                aria-current={current(href, segment)}
-                className={`${TAB} ${side ? SIDE_TAB : "lg:hover:text-brand lg:aria-[current]:bg-text lg:aria-[current]:text-bg"}`}
-                href={href}
-              >
-                {icon && <Icon className="size-6 lg:size-5" name={icon} />}
-                {label}
-              </a>
-            </li>
+            <Fragment key={segment}>
+              {group && group !== items[index - 1]?.group && <li className="mt-5 px-3 pb-1 text-label text-night-text max-lg:hidden">{group}</li>}
+              <li className="max-lg:flex-1">
+                <a
+                  aria-current={current(href, segment)}
+                  className={`${TAB} ${side ? SIDE_TAB : "lg:hover:text-brand lg:aria-[current]:bg-text lg:aria-[current]:text-bg"}`}
+                  href={href}
+                >
+                  {icon && <Icon className="size-6 lg:size-5" name={icon} />}
+                  {label}
+                </a>
+              </li>
+            </Fragment>
           );
         })}
         {children}

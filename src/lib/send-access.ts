@@ -1,9 +1,8 @@
 import { type AccessAnswer, type AccessRoute, ATTEMPTS_WINDOW_MINUTES } from "@/contracts/acesso";
 import type { ErrorBody, ErrorCode } from "@/contracts/error";
 
-type WriteRoute = Exclude<AccessRoute, `GET ${string}`>;
 export type Refusal = Omit<ErrorBody["erro"], "codigo"> & { codigo: ErrorCode | "sem_conexao" | "sem_resposta" };
-export type Reply<R extends WriteRoute> = { answer: AccessAnswer<R>; refusal?: undefined } | { answer?: undefined; refusal: Refusal };
+export type Reply<R extends AccessRoute> = { answer: AccessAnswer<R>; refusal?: undefined } | { answer?: undefined; refusal: Refusal };
 
 /** It took too long, or what came was not from the API: what was asked for may have been done. */
 const NO_ANSWER: Refusal = { codigo: "sem_resposta", mensagem: "Algo deu errado. Tente de novo." };
@@ -14,8 +13,11 @@ export const orWait = <R extends Refusal | undefined>(refusal: R): R =>
     ? { ...refusal, mensagem: `Muitas tentativas. Espere ${ATTEMPTS_WINDOW_MINUTES} minutos e tente de novo.` }
     : refusal;
 
-/** A write of the access contract, from the browser. Never throws. `names` fills in the `:names` of the route. */
-export async function sendAccess<R extends WriteRoute>(
+/**
+ * The access contract, from the browser: every write, and a list that a screen reads again after one. Never throws.
+ * `names` fills in the `:names` of the route.
+ */
+export async function sendAccess<R extends AccessRoute>(
   route: R,
   body: Record<string, unknown> = {},
   names: Record<string, string> = {},
@@ -26,7 +28,7 @@ export async function sendAccess<R extends WriteRoute>(
     response = await fetch(`/api/v1${path.replace(/:(\w+)/g, (_, name: string) => encodeURIComponent(names[name] ?? ""))}`, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: method === "GET" ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
   } catch (error) {
