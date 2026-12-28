@@ -64,6 +64,16 @@ it("serves the hashed files with a long cache", async () => {
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
 });
 
+it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => {
+  const font = await fetch(`${origin}/fonts/figtree-latin-var.woff2`);
+  expect(font.headers.get("Cache-Control")).toBe("public, max-age=2592000");
+  const again = await fetch(font.url, { headers: { "If-None-Match": font.headers.get("ETag") ?? "" } });
+  expect([again.status, again.headers.get("Cache-Control")]).toEqual([304, "public, max-age=2592000"]);
+  const missing = await fetch(`${origin}/fonts/nao-existe.woff2`);
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("Cache-Control") ?? "").not.toContain("2592000");
+});
+
 it("answers the API with the security headers", async () => {
   const response = await fetch(`${origin}/api/vivo`);
   expect(await response.json()).toEqual({ vivo: true });

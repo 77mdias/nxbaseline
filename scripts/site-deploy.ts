@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { isAddress, publish, redirectsToHttps, siteProblems } from "./site-publish.ts";
+import { isAddress, publish, redirectsToHttps, siteProblems, undatedPages } from "./site-publish.ts";
 
 const HOST = "nxbaseline.wdias.tech";
 const NO_REDIRECT = `http://${HOST} não redireciona para https com o código 308.
@@ -82,7 +82,20 @@ try {
 
   for (const check of ["lint", "typecheck", "test"]) run("pnpm", check);
   run("pnpm", "site:build", ...pages);
-  if (!dryRun) outcome = "A publicação parou no meio";
+  const undated = undatedPages();
+  if (undated.length > 0) {
+    const problem = `falta a data em ${undated.join(", ")}: o texto "[data da publicação]" ainda está na página.
+  Troque pela data de hoje no texto da página, em src/app, mescle na main e rode de novo.`;
+    if (!dryRun) throw new Error(problem);
+    console.warn(`Aviso: ${problem}`);
+  }
+  run("pnpm", "test:build");
+
+  if (!dryRun) {
+    // Again: the tests and the build take long enough for something to change.
+    requireCleanMain();
+    outcome = "A publicação parou no meio";
+  }
   publish(recipient, dryRun);
 
   if (dryRun) console.log("Ensaio terminado: nada foi publicado.");

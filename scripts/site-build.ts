@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, globSync, rmSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
-import { contentSecurityPolicy, securityHeaders } from "../src/server/http.ts";
+import { contentSecurityPolicy, FONT_CACHE, securityHeaders } from "../src/server/http.ts";
 
 const OUT = "dist/site";
 const pages = process.argv.length > 2 ? process.argv.slice(2) : ["/", "/privacidade"];
@@ -55,15 +55,19 @@ try {
   const headers = [
     "/*",
     ...Object.entries(securityHeaders(csp)).map(([name, value]) => `  ${name}: ${value}`),
-    // File by file: with a pattern, the 404 of a file from another version would also be kept for a year.
+    // File by file: a pattern would also keep the 404 of a missing file, such as one from another version.
     ...globSync("_next/static/**/*.*", { cwd: OUT }).flatMap((file) => [
       `/${file}`,
       "  Cache-Control: public, max-age=31536000, immutable",
     ]),
+    ...globSync("fonts/*.woff2", { cwd: OUT }).flatMap((file) => [`/${file}`, `  Cache-Control: ${FONT_CACHE}`]),
   ];
+  // Over these limits Cloudflare ignores the line, or the rules after the first 100, without failing.
   if (headers.some((line) => line.length > 2000)) {
     throw new Error(`${hashes.size} scripts embutidos não cabem na política: a Cloudflare aceita 2000 caracteres por linha.`);
   }
+  const rules = headers.filter((line) => line.startsWith("/")).length;
+  if (rules > 100) throw new Error(`o _headers tem ${rules} regras, e a Cloudflare aceita 100.`);
   writeFileSync(`${OUT}/_headers`, `${headers.join("\n")}\n`);
   console.log(`${OUT}: ${pages.join(", ")} e a página 404, com ${hashes.size} scripts embutidos na política.`);
 } finally {

@@ -12,7 +12,7 @@ export interface Env {
   EMAIL?: SendEmail;
   /** 5 requests per minute for each address. */
   DEMO_LIMIT_IP?: RateLimit;
-  /** 20 requests per minute, everyone together. */
+  /** 20 requests per minute from everyone. Cloudflare counts both limits by location, and not exactly. */
   DEMO_LIMIT_TOTAL?: RateLimit;
 }
 

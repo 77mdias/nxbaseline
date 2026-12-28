@@ -33,6 +33,9 @@ export function contentSecurityPolicy(inlineScripts: string[], dev = false): str
   ].join("; ");
 }
 
+/** Fonts have no hash in the name: new content needs a new name, or people keep the old one for 30 days. */
+export const FONT_CACHE = "public, max-age=2592000";
+
 export function securityHeaders(csp: string): Record<string, string> {
   return {
     "Content-Security-Policy": csp,

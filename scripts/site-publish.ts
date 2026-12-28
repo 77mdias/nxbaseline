@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { experimental_readRawConfig as readRawConfig } from "wrangler";
 
 const SITE = "dist/site";
+const DATE_MARK = "[data da publicação]";
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** With a handler, Ctrl+C stops wrangler and comes back here, where `finally` erases the configuration. */
 const wait = () => {};
@@ -36,13 +37,18 @@ export function publish(recipient: string, dryRun: boolean): void {
       stdio: ["inherit", "pipe", "pipe"],
       env: { ...process.env, WRANGLER_WRITE_LOGS: "false", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" },
     });
-    const address = new RegExp(recipient.replaceAll(/[^\w@]/g, String.raw`\$&`), "gi");
-    console.log(`${stdout}${stderr}`.replaceAll(address, "(destinatário oculto)"));
+    // Any address, not only this one: when the recipient changes, wrangler may show the previous one too.
+    console.log(`${stdout}${stderr}`.replaceAll(/[^\s"'<>(),]+@[^\s"'<>(),]+\.[a-z]{2,}/gi, "(e-mail oculto)"));
     if (status !== 0) throw new Error("o wrangler não terminou. O motivo está logo acima. Se ele pedir login, rode: pnpm exec wrangler login");
   } finally {
     rmSync(dir, { recursive: true, force: true });
     for (const signal of SIGNALS) process.off(signal, wait);
   }
+}
+
+/** Built pages that still have the mark the privacy policy carries until someone writes the date of publication. */
+export function undatedPages(dir = SITE): string[] {
+  return readdirSync(dir).filter((file) => file.endsWith(".html") && readFileSync(join(dir, file), "utf8").includes(DATE_MARK));
 }
 
 /** What is wrong with a published landing, compared with the files built here. Empty when nothing is. */
@@ -62,7 +68,10 @@ export async function siteProblems(origin: string): Promise<string[]> {
     }
   }
   const health = await fetch(`${origin}/api/saude`);
-  if (health.status !== 404) problems.push(`/api/saude respondeu ${health.status}, e não 404`);
+  // The 404 page of the files answers 404 too: only the Worker answers in JSON.
+  if (health.status !== 404 || !health.headers.get("Content-Type")?.startsWith("application/json")) {
+    problems.push(`/api/saude respondeu ${health.status}, e não o 404 da API`);
+  }
   return problems;
 }
 

@@ -22,7 +22,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 
 | Comando | O que faz |
 |---|---|
-| `pnpm lint` · `pnpm typecheck` · `pnpm test` | Lint, tipos e testes de unidade, com as travas do repositório |
+| `pnpm lint` · `pnpm typecheck` · `pnpm test` | Lint, tipos, testes de unidade, com as travas do repositório, e de tela (`tests/ui`, com DOM simulado) |
 | `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota; o `compose` precisa estar no ar |
 | `pnpm site:build / && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
 | `pnpm site:preview` | Abre a landing já montada, como ela vai ao ar, em `http://localhost:8787`. O e-mail não sai: vira arquivo local |
@@ -45,6 +45,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
 | `src/contracts` | Contratos entre telas e API |
 | `db/migrations` | SQL do dbmate |
+| `public/fonts` | Fontes, guardadas por 30 dias no navegador: trocar o conteúdo de uma pede nome de arquivo novo |
 | `design-system`, `DESIGN.md` | Direção visual e tokens |
 
 ## Publicar a landing
@@ -67,7 +68,11 @@ A landing vai ao ar antes do produto, em um Worker próprio, sem banco, fila, ro
   Não use *Always Use HTTPS*: ele muda o domínio inteiro, com os outros projetos.
 - **E-mail.** Em *Compute* → *Email Service* → *Email Sending*, ative `nxbaseline.wdias.tech` (*Onboard Domain*) e, em *Settings* dele, desligue *Enable email preview*, que guardaria o conteúdo dos pedidos. Em *Email Routing* → *Destination Addresses*, cadastre e confirme o endereço que vai receber os pedidos.
 
-**2. Ensaiar e publicar**
+**2. Data da política**
+
+Troque o texto `[data da publicação]` da página `/privacidade` pela data do dia e mescle na `main`. Com esse texto na página, a publicação é recusada; o ensaio só avisa.
+
+**3. Ensaiar e publicar**
 
 ```sh
 pnpm exec wrangler login     # uma vez: abre o navegador para entrar na conta da Cloudflare
@@ -75,9 +80,11 @@ pnpm site:deploy --dry-run   # faz tudo, menos publicar; serve em qualquer branc
 pnpm site:deploy             # só da main atualizada e limpa
 ```
 
-O comando confere o redirecionamento, pergunta o e-mail de destino sem mostrar o que você digita (ou lê `DEMO_EMAIL_TO`, para quem usa um gerenciador de segredos), roda lint, tipos e testes, monta as páginas, publica e confere o site no ar. O destinatário só existe na configuração do Worker: nunca em arquivo versionado, log ou linha de comando. Enquanto faltar uma página, o ensaio aceita a lista das que existem: `pnpm site:deploy --dry-run /`.
+O comando confere o redirecionamento, pergunta o e-mail de destino sem mostrar o que você digita (ou lê `DEMO_EMAIL_TO`, para quem usa um gerenciador de segredos), roda lint, tipos e testes, monta as páginas, testa o que montou, publica e confere o site no ar. O destinatário só existe na configuração do Worker: nunca em arquivo versionado, log ou linha de comando. Enquanto faltar uma página, o ensaio aceita a lista das que existem: `pnpm site:deploy --dry-run /`.
 
-**3. Voltar atrás**
+O wrangler não pede confirmação: se alguém tiver mudado este Worker pelo painel, ou criado outro destino para `nxbaseline.wdias.tech`, a publicação substitui.
+
+**4. Voltar atrás**
 
 `pnpm site:rollback` volta para a versão anterior. Rode uma vez só: a segunda desfaz a primeira. Depois da primeira publicação não há versão anterior; para tirar do ar, remova o domínio em *Workers & Pages* → `nxbaseline` → *Settings* → *Domains & Routes*.
 

@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
+      // Screens, in a simulated DOM. Testing Library cleans up after each test through the globals.
+      { extends: true, test: { name: "ui", include: ["tests/ui/**/*.test.tsx"], environment: "happy-dom", globals: true } },
       // Needs DATABASE_URL_OWNER.
       { extends: true, test: { name: "db", include: ["tests/{db,routes}/**/*.test.ts"] } },
       // Needs `pnpm site:build` first, which includes `pnpm build`.
