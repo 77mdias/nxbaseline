@@ -34,7 +34,7 @@ export const readArena = cache(async (name: string): Promise<Link["arena"]> => {
   return answer?.arena ?? notFound();
 });
 
-/** What the invite may show, or null when it is not good any more. */
+/** What the invite may show, or why it does not open. */
 export async function readInvite(arena: string, token: string) {
   if (slug.safeParse(arena).data !== arena) notFound();
   const path = `${arena}/convites/${encodeURIComponent(token)}`;
