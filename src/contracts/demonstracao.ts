@@ -7,12 +7,12 @@ export const UFS = [
 ] as const;
 
 /** For the `maxlength` of each field: a longer text gets the same message as an empty one. */
-export const MAX_LENGTH = { nome: 100, nome_arena: 100, cidade: 100, contato: 254, utm_source: 64 } as const;
+export const MAX_LENGTH = { nome: 100, nome_arena: 100, cidade: 100, contato: 254, utm_source: 30 } as const;
 
 /** Line breaks and other control characters become a space, so no value can forge a line of the e-mail. */
 const toSingleLine = (text: string) => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim();
 
-const line = (field: keyof typeof MAX_LENGTH, message?: string) =>
+const line = (field: keyof typeof MAX_LENGTH, message: string) =>
   z.string(message).check(
     z.overwrite(toSingleLine),
     z.minLength(1, message),
@@ -38,8 +38,9 @@ const demoRequest = z.intersection(
     cidade: line("cidade", "Escreva a cidade."),
     uf: z.enum(UFS, "Escolha o estado."),
     quadras: z.enum(["1_2", "3_5", "6_mais"], "Escolha quantas quadras a arena tem."),
-    // The person does not see this one: a bad value is dropped, not refused.
-    utm_source: z.catch(z.optional(line("utm_source")), undefined),
+    // Anyone can write a link with text here, even a person's name: only a plain code gets in, as it came.
+    // The person does not see this field, so the rest is dropped, not refused.
+    utm_source: z.catch(z.optional(z.string().check(z.regex(/^[a-z0-9_-]{1,30}$/))), undefined),
   }),
   z.discriminatedUnion(
     "contato_tipo",
