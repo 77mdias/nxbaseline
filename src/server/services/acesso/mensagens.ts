@@ -2,7 +2,7 @@ import { CODE_MINUTES, INVITE_DAYS, PASSWORD_MIN } from "@/contracts/acesso";
 
 /* Subjects never have a code or a name: mail services keep them in their records. */
 
-type Message = { subject: string; text: string };
+export type Message = { subject: string; text: string };
 
 const letter = (...paragraphs: string[]) => ["Olá!", ...paragraphs, "Um abraço,\nEquipe NxBaseline"].join("\n\n");
 

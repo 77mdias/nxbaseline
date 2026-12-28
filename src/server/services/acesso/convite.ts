@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import type * as z from "zod/mini";
-import { type ArenaRole, type inviteAnswer, type inviteCodeRequest, type Link, type managerInviteAnswer, maskEmail, refusals } from "@/contracts/acesso";
+import { type ArenaRole, type inviteAnswer, type inviteCodeRequest, type Link, type managerInviteAnswer, refusals } from "@/contracts/acesso";
 import { createAccount, replacePassword } from "../../auth";
 import { countMessage, guarded } from "../../auth/attempts";
 import { createCode, findCode, type Purpose, spendCode } from "../../auth/codes";
@@ -10,12 +10,10 @@ import { passwordProblem } from "../../auth/password-rules";
 import { type OpenSession, openSession, type Session } from "../../auth/session";
 import { type Db, type Tx, withContext } from "../../db";
 import { user } from "../../db/schema";
-import { sendEmailTo } from "../../email";
 import type { Env } from "../../env";
 import { NO_SESSION, Refusal } from "../../refusal";
 import { checkNewPassword, lockAccount, record } from "./conta";
-import { NOT_SENT } from "./email";
-import { inviteCode, inviteToKnownEmail } from "./mensagens";
+import { inviteCode, inviteToKnownEmail, type Message } from "./mensagens";
 import { refusing } from "./regras";
 import { TERMS_VERSION } from "./termos";
 
@@ -34,15 +32,18 @@ export async function openInvite(db: Db, slug: string, token: string): Promise<I
   return { hash, arena: { id: arena.id, slug, nome: arena.nome }, papel: invite.papel, telefone: invite.telefone };
 }
 
-/** With an address, it is for a new account; without one, for the account that is signed in. */
-export async function sendInviteCode(
+/**
+ * The message to send after this is saved. With an address in the request, it is for a new account; without one, for the
+ * account that is signed in.
+ */
+export async function prepareInviteCode(
   db: Db,
   env: Env,
   invite: Invite,
   sessao: Session | null,
   { email }: z.output<typeof inviteCodeRequest>,
   { ip, link }: { ip: string; link: string },
-): Promise<{ enviado_para: string }> {
+): Promise<Message & { to: string }> {
   if (!email && !sessao) throw new Refusal({ codigo: "validacao", mensagem: "Confira os campos.", campos: { email: "Escreva o seu e-mail." } });
   if (!email && !sessao?.email) throw new Refusal(refusals.conta_so_telefone);
   const to = email ?? sessao?.email ?? "";
@@ -54,11 +55,12 @@ export async function sendInviteCode(
     const code = await createCode(tx, env, ["aceitar_convite", invite.hash, email ?? conta?.id ?? ""], conta?.id ?? null);
     return email && conta ? inviteToKnownEmail(invite.arena.nome, link) : inviteCode(invite.arena.nome, code);
   });
-  await sendEmailTo(env, { to, ...message }).catch(() => {
-    throw new Refusal(NOT_SENT);
-  });
-  return { enviado_para: maskEmail(to) };
+  return { to, ...message };
 }
+
+const spend = async (tx: Tx, { id }: { id: string }) => {
+  if (!(await spendCode(tx, id))) throw new Refusal(refusals.codigo);
+};
 
 export type Answer = z.output<typeof inviteAnswer> | z.output<typeof managerInviteAnswer>;
 
@@ -101,9 +103,6 @@ export function acceptInvite(
         return run(tx, code);
       }),
     );
-  };
-  const spend = async (tx: Tx, { id }: { id: string }) => {
-    if (!(await spendCode(tx, id))) throw new Refusal(refusals.codigo);
   };
 
   switch (pedido.como) {

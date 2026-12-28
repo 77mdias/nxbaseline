@@ -9,6 +9,7 @@ import {
   inviteAnswer,
   inviteCodeRequest,
   managerInviteAnswer,
+  maskEmail,
   newManager,
   newPasswordRequest,
   personInvite,
@@ -26,8 +27,8 @@ import { log } from "../log";
 import { Refusal } from "../refusal";
 import { notifyManagers } from "../queues/aviso-gestor";
 import { checkOwnPassword, type Entry } from "../services/acesso/conta";
-import { acceptInvite, openInvite, sendInviteCode } from "../services/acesso/convite";
-import { changeEmail, sendEmailCode } from "../services/acesso/email";
+import { acceptInvite, openInvite, prepareInviteCode } from "../services/acesso/convite";
+import { changeEmail, prepareEmailCode } from "../services/acesso/email";
 import { enter, findArena, leave } from "../services/acesso/entrar";
 import { inviteManager, invitePerson, listTeam, makeProvisional, personOfInvite, promote, removeManager } from "../services/acesso/equipe";
 import { emailChanged, managerInvite } from "../services/acesso/mensagens";
@@ -49,7 +50,10 @@ function addressOf(c: Context): string {
 
 const onAccounts = <T>(c: Context<ApiEnv>, run: (db: Db) => Promise<T>) => withDb(c.env.DB_AUTH, run);
 
-/** Goes on after the answer. The error may quote an address, so only that it happened is logged. */
+/**
+ * Every message goes out this way, after what it is about is saved: whether it arrived never changes the answer. The error
+ * may quote an address, so only that it happened is logged.
+ */
 function later(c: Context<ApiEnv>, evento: string, work: Promise<unknown>): void {
   c.executionCtx.waitUntil(work.catch(() => log({ evento, resultado: "falhou" })));
 }
@@ -122,7 +126,9 @@ acesso.get("/eu/vinculos", requireRole("conta"), (c) => answer(c, "GET /eu/vincu
 
 acesso.post("/eu/email/codigo", requireRole("conta"), limitByAddress, smallBody, async (c) => {
   const pedido = await readBody(c, emailCodeRequest);
-  return answer(c, "POST /eu/email/codigo", await onAccounts(c, (db) => sendEmailCode(db, c.env, c.var.sessao, pedido, addressOf(c))));
+  const message = await onAccounts(c, (db) => prepareEmailCode(db, c.env, c.var.sessao, pedido, addressOf(c)));
+  later(c, "codigo_confirmar_email", sendEmailTo(c.env, { to: pedido.email, ...message }));
+  return answer(c, "POST /eu/email/codigo", { enviado_para: maskEmail(pedido.email) });
 });
 
 acesso.put("/eu/email", requireRole("conta"), limitByAddress, smallBody, async (c) => {
@@ -150,8 +156,11 @@ acesso.post("/:arena/convites/:token/codigo", requireRole("publico"), limitByAdd
   const pedido = await readBody(c, inviteCodeRequest);
   const sessao = pedido.email ? null : await readSession(c);
   const link = inviteLink(c, arena, token);
-  const sent = await onAccounts(c, async (db) => sendInviteCode(db, c.env, await openInvite(db, arena, token), sessao, pedido, { ip: addressOf(c), link }));
-  return answer(c, "POST /:arena/convites/:token/codigo", sent);
+  const message = await onAccounts(c, async (db) =>
+    prepareInviteCode(db, c.env, await openInvite(db, arena, token), sessao, pedido, { ip: addressOf(c), link }),
+  );
+  later(c, "codigo_convite", sendEmailTo(c.env, message));
+  return answer(c, "POST /:arena/convites/:token/codigo", { enviado_para: maskEmail(message.to) });
 });
 
 acesso.post("/:arena/convites/:token", requireRole("publico"), limitByAddress, smallBody, async (c) => {

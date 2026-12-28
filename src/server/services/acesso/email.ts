@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type * as z from "zod/mini";
-import { type emailChange, type emailCodeRequest, maskEmail, refusals } from "@/contracts/acesso";
+import { type emailChange, type emailCodeRequest, refusals } from "@/contracts/acesso";
 import { replacePassword } from "../../auth";
 import { countMessage, guarded } from "../../auth/attempts";
 import { createCode, findCode, type Purpose, spendCode } from "../../auth/codes";
@@ -8,25 +8,23 @@ import { hashPassword, verifyPassword } from "../../auth/password";
 import { type OpenSession, openSession, type Session } from "../../auth/session";
 import { type Db, withContext } from "../../db";
 import { user } from "../../db/schema";
-import { sendEmailTo } from "../../email";
 import type { Env } from "../../env";
 import { Refusal } from "../../refusal";
 import { checkNewPassword, findAccount, lockAccount, realEmail, record } from "./conta";
-import { emailCode, emailTaken } from "./mensagens";
+import { emailCode, emailTaken, type Message } from "./mensagens";
 import { refusing } from "./regras";
 
-const EMAIL_TAKEN = { user_email_key: refusals.codigo };
-
-export const NOT_SENT = { codigo: "envio_indisponivel", mensagem: "Não deu para enviar a mensagem. Tente de novo em alguns minutos." } as const;
-
-/** The code only goes out after the current password, so an open session alone does not take the account. */
-export async function sendEmailCode(
+/**
+ * The message for the new address, to send after this is saved. The code only exists after the current password, so an
+ * open session alone does not take the account.
+ */
+export async function prepareEmailCode(
   db: Db,
   env: Env,
   { contaId, email: current }: Session,
   { senha_atual, email }: z.output<typeof emailCodeRequest>,
   ip: string,
-): Promise<{ enviado_para: string }> {
+): Promise<Message> {
   await guarded(db, env, { parts: ["senha", contaId] }, ip, async () => {
     const conta = await findAccount(db, eq(user.id, contaId));
     if (!(await verifyPassword(conta?.senha, senha_atual))) throw new Refusal(refusals.senha_atual);
@@ -36,15 +34,11 @@ export async function sendEmailCode(
 
   // The same work and the same answer whether or not the e-mail is of another account: only the message differs. In that
   // case nobody ever sees the code, and it would not work either.
-  const message = await withContext(db, {}, async (tx) => {
+  return withContext(db, {}, async (tx) => {
     const [taken] = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
     const code = await createCode(tx, env, ["confirmar_email", contaId, email], contaId);
     return taken ? emailTaken() : emailCode(code);
   });
-  await sendEmailTo(env, { to: email, ...message }).catch(() => {
-    throw new Refusal(NOT_SENT);
-  });
-  return { enviado_para: maskEmail(email) };
 }
 
 /** `antigo` is who has to be told about the change, after it is saved. */
@@ -64,7 +58,7 @@ export function changeEmail(
       await checkNewPassword(tx, conta, senha, { email });
       if (!(await spendCode(tx, code.id))) throw new Refusal(refusals.codigo);
       // Another account may have taken the e-mail after the code went out: it looks like a wrong code.
-      await refusing(EMAIL_TAKEN, () => tx.update(user).set({ email, emailVerified: true, trocar_senha: false }).where(eq(user.id, contaId)));
+      await refusing({ user_email_key: refusals.codigo }, () => tx.update(user).set({ email, emailVerified: true, trocar_senha: false }).where(eq(user.id, contaId)));
       await replacePassword(tx, env, contaId, await hashPassword(senha));
       await record(tx, contaId, ip || null, "email_trocado", "senha_trocada");
       return { sessao: await openSession(tx, env, contaId, { ip: ip || null, nexa: conta.nexa }), antigo: realEmail(conta) };
