@@ -1,10 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { PASSWORD_RULE } from "@/contracts/acesso";
+import { PASSWORD_MIN, PASSWORD_RULE, type PasswordProfile } from "@/contracts/acesso";
 import { PasswordField } from "../ui/password-field";
 
 const RULES: readonly string[] = Object.values(PASSWORD_RULE);
+
+/** The contract checks the shortest of the rules, and would show that one. `campos` is what it found. */
+export const checkNewPassword = (senha: unknown, profile: PasswordProfile, campos?: Record<string, string>) =>
+  String(senha).length < PASSWORD_MIN[profile] ? { ...campos, senha: PASSWORD_RULE[profile] } : campos;
 
 /**
  * The rule shows before any error. When the server answers with the rule of managers, which the screen of recovery

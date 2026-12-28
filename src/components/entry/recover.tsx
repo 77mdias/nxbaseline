@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { newPasswordRequest, PASSWORD_MIN, PASSWORD_RULE, type PasswordProfile, recoveryRequest, type SignInAnswer } from "@/contracts/acesso";
+import { newPasswordRequest, PASSWORD_RULE, type PasswordProfile, recoveryRequest, type SignInAnswer } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { orWait, sendAccess } from "@/lib/send-access";
 import { SUPPORT_CONTACT } from "@/lib/support";
@@ -11,7 +11,7 @@ import { CodeField, ResendCode } from "./code";
 import { EntryForm, type Fields } from "./entry-form";
 import { EntryFrame } from "./entry-frame";
 import { TextLink } from "./link";
-import { NewPasswordField } from "./new-password-field";
+import { checkNewPassword, NewPasswordField } from "./new-password-field";
 
 /** The same with or without an account behind the address. */
 const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
@@ -86,11 +86,7 @@ export function Recover({ signIn, onDone, profile = "pessoa" }: RecoverProps) {
       <p>{SENT}</p>
       <EntryForm
         actions={<ResendCode send={() => requestCode(email)} sent={SENT} />}
-        check={(fields) => {
-          const { campos } = read(fields);
-          // The contract checks the shortest of the rules here, and would show that one.
-          return String(fields.senha).length < PASSWORD_MIN[profile] ? { ...campos, senha: PASSWORD_RULE[profile] } : campos;
-        }}
+        check={(fields) => checkNewPassword(fields.senha, profile, read(fields).campos)}
         key="code"
         offline="Não salvou. Confira a internet e toque em Salvar de novo."
         send={async (fields) => {
