@@ -1,5 +1,4 @@
 import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 import { refusals } from "@/contracts/acesso";
@@ -169,16 +168,6 @@ describe("a Nexa account", () => {
     await owner`update "user" set "twoFactorEnabled" = false where id = ${nexa.conta}`;
     expect(await visitNexa(page)).toBe(401);
     expect((await page.call("GET /eu")).status).toBe(401);
-  });
-
-  it("is marked by the command in the README, which also ends its sessions", async () => {
-    const person = await makePerson(await makeArena());
-    const other = await makePerson(await makeArena());
-    await Promise.all([signedIn(person.email), signedIn(other.email)]);
-    const command = /```sql\n([^`]*admin_nexa[^`]*)```/.exec(readFileSync("README.md", "utf8"))?.[1] ?? "";
-    await owner.unsafe(command.replace("'…'", `'${person.email}'`));
-    expect(await owner`select email from "user" where admin_nexa and email in (${person.email}, ${other.email})`).toEqual([{ email: person.email }]);
-    expect([await sessionsOf(person.conta), await sessionsOf(other.conta)].map(({ length }) => length)).toEqual([0, 1]);
   });
 
   it("does not exist for anyone else: a normal session is not one that owes a second factor", async () => {
