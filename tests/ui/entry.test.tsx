@@ -7,6 +7,7 @@ import { CreatePassword } from "@/components/entry/create-password";
 import { Invite, type InviteView } from "@/components/entry/invite";
 import { RecoverPage } from "@/components/entry/recover-page";
 import { SignIn } from "@/components/entry/sign-in";
+import { SignOut } from "@/components/entry/sign-out";
 import { SUPPORT_CONTACT } from "@/components/entry/support";
 import { PASSWORD_RULE, refusals, signInAnswer } from "@/contracts/acesso";
 import { accessExamples as examples } from "@/contracts/acesso-exemplos";
@@ -223,6 +224,18 @@ describe("before the script runs", () => {
     expect(/<form[^>]*>/.exec(html)?.[0]).toContain('method="post"');
     expect(/<button[^>]*type="submit"[^>]*>/.exec(html)?.[0]).toContain('disabled=""');
     expect(html).not.toMatch(/\sstyle=|<style|<script/);
+  });
+
+  it.each([
+    ["signing out", <SignOut key="a" to="/entrar?aviso=saiu" />, 1],
+    ["an invite", <Invite account={null} invite={views.com_telefone} key="b" token="o-token" />, 2],
+    ["an invite, with an account open", <Invite account="maria@exemplo.example" invite={views.com_telefone} key="c" token="o-token" />, 3],
+  ])("no button of %s takes a click that would be lost", (_, page, count) => {
+    const buttons = renderToString(page).match(/<button[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(count);
+    expect(buttons.filter((button) => !button.includes('disabled=""'))).toEqual([]);
+    render(page);
+    expect(screen.getAllByRole<HTMLButtonElement>("button").filter(({ disabled }) => disabled)).toEqual([]);
   });
 });
 

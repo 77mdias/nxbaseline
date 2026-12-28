@@ -9,6 +9,7 @@ import { type Refusal, sendAccess } from "@/lib/send-access";
 import { Button } from "../ui/button";
 import { CheckField, RadioField, TextField } from "../ui/field";
 import { Icon } from "../ui/icon";
+import { useHydrated } from "../use-hydrated";
 import { CodeField, ResendCode } from "./code";
 import { EntryForm, type Fields } from "./entry-form";
 import { EntryFrame } from "./entry-frame";
@@ -188,6 +189,7 @@ function LinkAccount({ invite, token, account, here, onGone, onSessionEnded }: L
   const { arena, papel } = invite;
   const names = { arena: arena.slug, token };
   const manager = papel === "gestor";
+  const ready = useHydrated();
   const [sentTo, setSentTo] = useState<string>();
   const [stranger, setStranger] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -237,7 +239,7 @@ function LinkAccount({ invite, token, account, here, onGone, onSessionEnded }: L
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Button onClick={accept} sending={busy}>
+          <Button disabled={!ready} onClick={accept} sending={busy}>
             Aceitar
           </Button>
           <TextButton onClick={() => setStranger(true)}>Não conheço esta arena</TextButton>
@@ -290,6 +292,7 @@ function LinkAccount({ invite, token, account, here, onGone, onSessionEnded }: L
 export function Invite({ invite, token, account }: { invite: InviteView; token: string; account: string | null }) {
   const [step, setStep] = useState<"start" | "new" | "sign-in" | "recover" | "gone">("start");
   const [ended, setEnded] = useState(false);
+  const ready = useHydrated();
   const here = `/${invite.arena.slug}/convite/${encodeURIComponent(token)}`;
   const reopen = () => location.assign(here);
   const onGone = () => setStep("gone");
@@ -329,8 +332,8 @@ export function Invite({ invite, token, account }: { invite: InviteView; token: 
     <EntryFrame title={`A ${invite.arena.nome} abriu um acesso para você.`}>
       <p className="ds-text-lede">{`Você entra como ${ROLE_NAMES[invite.papel]}.`}</p>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Button onClick={() => setStep("new")}>Criar minha conta</Button>
-        <Button className="min-h-12.5!" onClick={() => setStep("sign-in")} variant="outline">
+        <Button disabled={!ready} onClick={() => setStep("new")}>Criar minha conta</Button>
+        <Button className="min-h-12.5!" disabled={!ready} onClick={() => setStep("sign-in")} variant="outline">
           Já tenho conta
         </Button>
       </div>

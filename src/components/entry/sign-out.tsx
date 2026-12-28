@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { forgetAccess } from "@/lib/entry";
 import { sendAccess } from "@/lib/send-access";
+import { useHydrated } from "../use-hydrated";
 import { useOffline } from "../use-offline";
 import { Button } from "../ui/button";
 
@@ -10,6 +11,8 @@ import { Button } from "../ui/button";
 export function SignOut({ to, children = "Sair" }: { to: string; children?: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
+  // Before the script runs, a click would be lost, and the person would leave with the account open.
+  const ready = useHydrated();
   const offline = useOffline();
 
   async function signOut() {
@@ -26,7 +29,7 @@ export function SignOut({ to, children = "Sair" }: { to: string; children?: stri
 
   return (
     <div>
-      <Button disabled={offline} onClick={signOut} sending={busy} sendingLabel="Saindo" variant="outline">
+      <Button disabled={offline || !ready} onClick={signOut} sending={busy} sendingLabel="Saindo" variant="outline">
         {children}
       </Button>
       {offline && <p className="mt-2 text-base">Para sair, espere a internet voltar.</p>}
