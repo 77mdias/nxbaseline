@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { experimental_readRawConfig as readRawConfig } from "wrangler";
 
 const SITE = "dist/site";
+const DATE_MARK = "[data da publicação]";
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** With a handler, Ctrl+C stops wrangler and comes back here, where `finally` erases the configuration. */
 const wait = () => {};
@@ -43,6 +44,11 @@ export function publish(recipient: string, dryRun: boolean): void {
     rmSync(dir, { recursive: true, force: true });
     for (const signal of SIGNALS) process.off(signal, wait);
   }
+}
+
+/** Built pages that still have the mark the privacy policy carries until someone writes the date of publication. */
+export function undatedPages(dir = SITE): string[] {
+  return readdirSync(dir).filter((file) => file.endsWith(".html") && readFileSync(join(dir, file), "utf8").includes(DATE_MARK));
 }
 
 /** What is wrong with a published landing, compared with the files built here. Empty when nothing is. */

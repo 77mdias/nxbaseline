@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { isAddress, publish, redirectsToHttps, siteProblems } from "../../scripts/site-publish";
+import { isAddress, publish, redirectsToHttps, siteProblems, undatedPages } from "../../scripts/site-publish";
 import { startServer } from "./server";
 
 /** The landing as it is published: files of `dist/site` and `src/site.ts`, running in workerd. */
@@ -87,6 +87,15 @@ describe("cache", () => {
     expect(missing.status).toBe(404);
     expect(missing.headers.get("Cache-Control")).not.toContain("immutable");
   });
+
+  it("keeps the fonts for 30 days, but not the 404 of a missing one", async () => {
+    for (const file of readdirSync("dist/site/fonts").filter((name) => name.endsWith(".woff2"))) {
+      expect((await fetch(`${origin}/fonts/${file}`)).headers.get("Cache-Control")).toBe("public, max-age=2592000");
+    }
+    const missing = await fetch(`${origin}/fonts/nao-existe.woff2`);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Cache-Control")).toBe("public, max-age=0, must-revalidate");
+  });
 });
 
 it("has its own 404 page, and publishes nothing but the files of the site", async () => {
@@ -135,6 +144,18 @@ describe("publishing", () => {
     vi.stubEnv("NODE_OPTIONS", "--require=/nao-existe.cjs");
     expect(() => publish(recipient, true)).toThrow("wrangler");
     expect(readdirSync(temporary)).toEqual([]);
+  });
+
+  it("finds the page without the date of publication", () => {
+    const file = `${temporary}/privacidade.html`;
+    try {
+      writeFileSync(file, "<p>Vale desde [data da publicação].</p>");
+      expect(undatedPages(temporary)).toEqual(["privacidade.html"]);
+      writeFileSync(file, "<p>Vale desde 2 de janeiro de 2027.</p>");
+      expect(undatedPages(temporary)).toEqual([]);
+    } finally {
+      rmSync(file);
+    }
   });
 
   it("refuses what is not one address", () => {
