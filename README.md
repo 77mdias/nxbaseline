@@ -71,7 +71,7 @@ A landing vai ao ar antes do produto, em um Worker próprio, sem banco, fila, ro
 
 **2. Data da política**
 
-Troque o texto `[data da publicação]` da página `/privacidade` pela data do dia e mescle na `main`. Com esse texto na página, a publicação é recusada; o ensaio só avisa.
+Confira se `EFFECTIVE_DATE`, em `src/app/(sales)/privacidade/page.tsx`, é a data do dia. Se não for, troque e mescle na `main`. Com o texto `[data da publicação]` no lugar da data, a publicação é recusada; o ensaio só avisa.
 
 **3. Ensaiar e publicar**
 

@@ -72,8 +72,8 @@ it("says how to write to us only when the form cannot work", () => {
   expect(container.textContent).not.toContain("precisa do JavaScript");
 });
 
-it("the date of publication is one whole text, which the publish command looks for", () => {
-  expect(renderToString(<PrivacyPage />)).toContain("vigente desde [data da publicação].<");
+it("the policy says its version and since when it is valid", () => {
+  expect(renderToString(<PrivacyPage />)).toContain(">Versão landing-2026-12-v2, vigente desde 28 de dezembro de 2026.<");
 });
 
 describe("the demonstration", () => {
