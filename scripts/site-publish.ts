@@ -51,6 +51,12 @@ export function undatedPages(dir = SITE): string[] {
   return readdirSync(dir).filter((file) => file.endsWith(".html") && readFileSync(join(dir, file), "utf8").includes(DATE_MARK));
 }
 
+/** Cloudflare only adds its scripts to pages asked for as a browser does. Measured in 2026-12: `Accept` is what decides. */
+const AS_BROWSER = {
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+};
+
 /** What is wrong with a published landing, compared with the files built here. Empty when nothing is. */
 export async function siteProblems(origin: string): Promise<string[]> {
   const problems: string[] = [];
@@ -58,12 +64,16 @@ export async function siteProblems(origin: string): Promise<string[]> {
   const headers = [...rule.matchAll(/^ {2}([^:]+): (.+)$/gm)];
   for (const file of readdirSync(SITE).filter((name) => name.endsWith(".html") && name !== "404.html")) {
     const path = file === "index.html" ? "/" : `/${file.slice(0, -".html".length)}`;
-    const page = await fetch(origin + path, { redirect: "manual" });
+    const page = await fetch(origin + path, { headers: AS_BROWSER, redirect: "manual" });
     if (page.status !== 200) problems.push(`${path} respondeu ${page.status}, e não 200`);
     for (const [, name = "", value] of headers) {
       if (page.headers.get(name) !== value) problems.push(`${path} está sem o cabeçalho ${name} esperado`);
     }
-    if ((await page.text()) !== readFileSync(`${SITE}/${file}`, "utf8")) {
+    const html = await page.text();
+    for (const [, src = ""] of html.matchAll(/<script[^>]*\ssrc=["']?([^"'\s>]+)/gi)) {
+      if (new URL(src, origin).origin !== new URL(origin).origin) problems.push(`${path} carrega script de outro endereço: ${src}`);
+    }
+    if (html !== readFileSync(`${SITE}/${file}`, "utf8")) {
       problems.push(`${path} chega diferente do arquivo publicado: algum recurso da Cloudflare está mexendo na página`);
     }
   }

@@ -13,8 +13,9 @@
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
-    // Everything goes through the Worker, which adds the security headers, except the hashed build files.
-    "run_worker_first": ["/*", "!/_next/static/*"]
+    // The files the Worker has to answer, to add the security headers. Whatever is not a file gets there anyway, even
+    // under `/_next/static`: with "!/_next/static/*" here, the 404 of a missing file would keep the cache of `_headers`.
+    "run_worker_first": ["/favicon.svg", "/fonts/*", "/icons/*", "/landing/*", "/logo*", "/vinext-*"]
   },
   // Locally the address comes from CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<binding> (compose.yaml).
   "hyperdrive": [
