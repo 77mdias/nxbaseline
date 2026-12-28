@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Origem de public/landing/compartilhar.png: abra em uma janela de 1200x630 e capture a tela. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>NxBaseline: imagem de compartilhamento</title>
+<link rel="stylesheet" href="../../design-system/tokens.css">
+<style>
+@font-face { font-family: Archivo; src: url(../../public/fonts/archivo-latin-var.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+@font-face { font-family: Figtree; src: url(../../public/fonts/figtree-latin-var.woff2) format('woff2'); font-weight: 400 700; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1200px; height: 630px; display: grid; grid-template-rows: 130px 1fr; overflow: hidden; background: var(--color-night); color: var(--color-bg); }
+header { position: relative; display: flex; align-items: center; padding: 0 72px; background: var(--color-accent); color: var(--color-accent); }
+header img { width: 380px; }
+.ds-rede { position: absolute; inset: 100% 0 auto; }
+main { display: flex; flex-direction: column; justify-content: space-between; padding: 62px 72px 44px; }
+h1.ds-text-display { font-size: 172px; }
+h1 em { font-style: normal; color: var(--color-accent); }
+p { display: flex; align-items: center; gap: 14px; font: 700 34px/1.2 var(--font-body); }
+svg { width: 38px; height: 38px; fill: none; stroke: var(--color-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<header><img src="../../public/logo-horizontal-mono.svg" alt=""><div class="ds-rede"></div></header>
+<main>
+  <h1 class="ds-text-display">O mês inteiro<br><em>numa tela.</em></h1>
+  <p><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/></svg>Em construção</p>
+</main>
+</body>
+</html>

@@ -30,7 +30,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       # Builds the app, then saves the pages of the landing. The list goes away when every page exists.
-      - run: pnpm site:build /
+      - run: pnpm site:build
       - run: pnpm test:build
 
   db:
