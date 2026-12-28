@@ -82,7 +82,7 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - Recusa que a pessoa entende é `throw new Refusal(refusals.…)`. Dentro de uma transação, ela também desfaz o que foi gravado.
 - Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço, em 15 minutos, contados igual quando a conta não existe.
 - E-mail e mensagem de fila saem depois do commit. Código e endereço nunca vão para a fila.
-- `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e pede para ligar o segundo fator de novo.
+- `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e inutiliza o segundo fator já ligado, que só o dono do banco apaga.
 
 ## Publicar a landing
 
