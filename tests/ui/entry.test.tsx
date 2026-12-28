@@ -277,6 +277,21 @@ describe("recovering the password", () => {
     expect(screen.getByRole("link", { name: SUPPORT_CONTACT }).getAttribute("href")).toBe("mailto:contato@nxbaseline.wdias.tech");
   });
 
+  it("says the same with and without an account", async () => {
+    const seen = [];
+    for (const email of ["maria@exemplo.example", "ninguem@exemplo.example"]) {
+      const { container, unmount } = render(<RecoverPage arena="arena-exemplo" />);
+      expect(container.textContent).not.toContain("Só para contas da Nexa");
+      answer({ ok: true });
+      await user.type(field("E-mail"), `${email}{Enter}`);
+      await title("Crie a senha nova.");
+      expect(screen.getByText("Não chegou? Confira se digitou o e-mail exato da conta.")).toBeTruthy();
+      seen.push(container.textContent);
+      unmount();
+    }
+    expect(seen[0]).toBe(seen[1]);
+  });
+
   it("shows the rule before any error, and changes the password with a pasted code", async () => {
     await askForCode();
     expect(screen.getByText(PASSWORD_RULE.pessoa)).toBeTruthy();

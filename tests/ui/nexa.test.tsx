@@ -166,6 +166,24 @@ describe("signing in at the panel of Nexa", () => {
     }
   });
 
+  it("says in the recovery whose accounts are here, the same with and without one", async () => {
+    const seen = [];
+    for (const email of ["pessoa@nexa.example", "gestora@arena.example"]) {
+      const { container, unmount } = render(<NexaSignIn />);
+      await press("Esqueci a senha");
+      expect(screen.getByText("Só para contas da Nexa. É gestor, professor ou aluno? Use o link da sua arena.").id).toBe(
+        field("E-mail").getAttribute("aria-describedby"),
+      );
+      answer({ ok: true });
+      await user.type(field("E-mail"), `${email}{Enter}`);
+      await title("Crie a senha nova.");
+      expect(screen.getByText("Não chegou? Confira se digitou o e-mail exato da conta.")).toBeTruthy();
+      seen.push(container.textContent);
+      unmount();
+    }
+    expect(seen[0]).toBe(seen[1]);
+  });
+
   it("recovers the password with the rule of 15, keeps the code and ends in the second factor", async () => {
     render(<NexaSignIn />);
     await press("Esqueci a senha");

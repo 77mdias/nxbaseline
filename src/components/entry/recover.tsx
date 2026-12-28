@@ -59,7 +59,16 @@ export function Recover({ signIn, onDone, profile = "pessoa" }: RecoverProps) {
           submit="Enviar o código"
         >
           {(errors) => (
-            <TextField autoComplete="email" error={errors.email} inputMode="email" label="E-mail" name="email" required type="email" />
+            <TextField
+              autoComplete="email"
+              error={errors.email}
+              help={profile === "nexa" ? "Só para contas da Nexa. É gestor, professor ou aluno? Use o link da sua arena." : undefined}
+              inputMode="email"
+              label="E-mail"
+              name="email"
+              required
+              type="email"
+            />
           )}
         </EntryForm>
         {profile === "pessoa" && (
@@ -106,6 +115,8 @@ export function Recover({ signIn, onDone, profile = "pessoa" }: RecoverProps) {
           </>
         )}
       </EntryForm>
+      {/* Always here, whatever the API answered: it must not tell whether there is an account. */}
+      <p>Não chegou? Confira se digitou o e-mail exato da conta.</p>
       <TextLink href={signIn}>Voltar para Entrar</TextLink>
     </EntryFrame>
   );
