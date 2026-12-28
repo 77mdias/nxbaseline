@@ -68,7 +68,8 @@ const config = {
 };
 
 type World = {
-  secrets?: string[];
+  /** Null while the Worker does not exist. */
+  secrets?: string[] | null;
   /** Answers of `wrangler deploy` and `wrangler rollback`. */
   deploys?: boolean;
   goesBack?: boolean;
@@ -84,7 +85,9 @@ function cloudflare({ secrets = config.secrets.required, deploys = true, goesBac
   const outside: Outside = {
     wrangler: (...args) => {
       calls.push(args.join(" "));
-      if (args[0] === "secret") return { ok: true, stdout: JSON.stringify(secrets.map((name) => ({ name }))), stderr: "" };
+      // The words of wrangler 4.176, which leave out the code of the API.
+      if (args[0] === "secret" && !secrets) return { ok: false, stdout: "", stderr: `✘ [ERROR] Worker "${config.name}" not found.` };
+      if (args[0] === "secret" && secrets) return { ok: true, stdout: JSON.stringify(secrets.map((name) => ({ name }))), stderr: "" };
       if (args[0] === "deployments") {
         return { ok: true, stdout: JSON.stringify({ versions: [{ version_id: PREVIOUS, percentage: 100 }] }), stderr: "" };
       }
@@ -130,6 +133,7 @@ describe("a deploy that goes well", () => {
     expect(calls).toEqual([...CHECKS, "deploy"]);
     // Four bad or lonely answers, and then four good ones in a row.
     expect(waited).toBe(8 * 5);
+    expect(output).toContain("Saúde: certa | sem resposta\nSaúde: certa | 503\nSaúde: certa | certa");
     expect(output).toContain("No ar e com saúde: app.example.com, nexa.example.com");
     expect((await applied(ready)).at(-1)).toBe(lastMigration());
   });
@@ -156,9 +160,12 @@ describe("the code stays as it was", () => {
     expect(await applied(ready)).not.toContain("20990101000000");
   });
 
-  it("when the Worker has no secrets yet, before reaching the database", async () => {
-    const { error, calls } = await attempt({ owner: urls.empty }, { secrets: ["BETTER_AUTH_SECRET"] });
-    expect(error).toContain("falta gravar no Worker app-de-prova: CHAVE_HASH_V1");
+  it.each([
+    ["does not exist", null, "BETTER_AUTH_SECRET, CHAVE_HASH_V1"],
+    ["misses a secret", ["BETTER_AUTH_SECRET"], "CHAVE_HASH_V1"],
+  ])("when the Worker %s, before reaching the database", async (_case, secrets, missing) => {
+    const { error, calls } = await attempt({ owner: urls.empty }, { secrets });
+    expect(error).toContain(`falta gravar no Worker app-de-prova: ${missing}. Rode: pnpm exec wrangler secret put`);
     expect(calls).toEqual(CHECKS.slice(0, 1));
     expect((await empty`select to_regclass('schema_migrations') as tabela`)[0]?.tabela).toBeNull();
   });

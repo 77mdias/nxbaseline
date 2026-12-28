@@ -84,8 +84,8 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
   // reach the Worker of development.
   const read = (...args: string[]): unknown => {
     const { ok, stdout, stderr } = wrangler(...args, "--name", name);
-    // The code of Cloudflare for a Worker that does not exist: the first secret creates it.
-    if (!ok && `${stdout}${stderr}`.includes("[code: 10007]")) return undefined;
+    // A Worker that does not exist, as `secret` and `deployments` say it: the first secret creates it.
+    if (!ok && /Worker "[^"]*" not found|\[code: 10007\]/.test(`${stdout}${stderr}`)) return undefined;
     if (!ok) throw new Error(`a Cloudflare não respondeu a "wrangler ${args.join(" ")}":\n${clean(`${stdout}${stderr}`)}`);
     return JSON.parse(stdout);
   };
@@ -131,15 +131,17 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
     return;
   }
 
-  const isHealthy = async (host: string) => {
+  const healthOf = async (host: string) => {
     const answer = await get(`https://${host}/api/saude`);
-    return answer.status === 200 && ((await answer.json()) as { banco?: boolean }).banco === true;
+    if (answer.status !== 200) return String(answer.status);
+    return ((await answer.json()) as { banco?: boolean }).banco === true ? "certa" : "200 de outra página";
   };
   let inARow = 0;
   for (let check = 0; published.ok && check < checks && inARow < CHECKS_IN_A_ROW; check++) {
     await wait(SECONDS_BETWEEN_CHECKS);
-    const healthy = await Promise.all(hosts.map((host) => isHealthy(host).catch(() => false)));
-    inARow = healthy.every(Boolean) ? inARow + 1 : 0;
+    const health = await Promise.all(hosts.map((host) => healthOf(host).catch(() => "sem resposta")));
+    console.log(`Saúde: ${health.join(" | ")}`);
+    inARow = health.every((answer) => answer === "certa") ? inARow + 1 : 0;
   }
   if (inARow === CHECKS_IN_A_ROW) {
     console.log(`No ar e com saúde: ${hosts.join(", ")}`);
