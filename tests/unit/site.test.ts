@@ -1,15 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { experimental_readRawConfig as readRawConfig } from "wrangler";
 import { api } from "@/server/api";
 import { listRoutes } from "@/server/api/access";
 import type { Env } from "@/server/env";
 import site from "@/site";
 
+// This module only exists in the Workers runtime.
+vi.mock("cloudflare:email", () => ({
+  EmailMessage: class {
+    constructor(
+      readonly from: string,
+      readonly to: string,
+      readonly raw: string,
+    ) {}
+  },
+}));
+
 const HOST = "https://nxbaseline.wdias.tech";
 const DEMO = "/api/v1/publico/demonstracoes";
 
-const send = (path: string, init?: RequestInit) =>
-  site.fetch(new Request(HOST + path, init) as Parameters<typeof site.fetch>[0], {} as Env, {} as ExecutionContext);
+const send = (path: string, init?: RequestInit, env: object = {}) =>
+  site.fetch(new Request(HOST + path, init) as Parameters<typeof site.fetch>[0], env as Env, {} as ExecutionContext);
 
 describe("the landing has only the demonstration request", () => {
   it("answers 404 on every other route of the API", async () => {
@@ -32,6 +43,53 @@ describe("the landing has only the demonstration request", () => {
     const response = await site.fetch(request as Parameters<typeof site.fetch>[0], {} as Env, {} as ExecutionContext);
     expect(response.status).toBe(308);
     expect(response.headers.get("Location")).toBe(HOST + DEMO);
+  });
+});
+
+type Deliver = (message: { raw: string }) => Promise<void>;
+const accept: Deliver = async () => {};
+/** Its error quotes the whole text of the message. */
+const refuse: Deliver = async ({ raw }) => {
+  throw new Error(Buffer.from(raw.split("\r\n\r\n")[1] ?? "", "base64").toString());
+};
+
+describe("the landing sends the request by e-mail", () => {
+  const FORM = {
+    nome: "Fulana Exemplo",
+    nome_arena: "Arena Exemplo",
+    cidade: "Cidade Exemplo",
+    uf: "SP",
+    quadras: "3_5",
+    contato_tipo: "whatsapp",
+    contato: "(11) 90000-0000",
+    site: "",
+  };
+  const allow = { limit: async () => ({ success: true }) };
+  const unavailable = { erro: { codigo: "envio_indisponivel" } };
+
+  afterEach(() => void vi.restoreAllMocks());
+
+  it.each([
+    ["201 when the message is accepted", accept, 201, { recebido: true }, 1],
+    ["502 when it is refused, even if the error quotes it", refuse, 502, unavailable, 1],
+    ["502 without the EMAIL binding", undefined, 502, unavailable, 0],
+  ])("answers %s, and logs nothing of the form", async (_case, deliver, status, answer, times) => {
+    const lines = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
+    const sendMessage = vi.fn<Deliver>(deliver);
+    const response = await send(
+      DEMO,
+      { method: "POST", headers: { Origin: HOST }, body: JSON.stringify(FORM) },
+      { EMAIL: deliver && { send: sendMessage }, DEMO_LIMIT_IP: allow, DEMO_LIMIT_TOTAL: allow },
+    );
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject(answer);
+    expect(sendMessage).toHaveBeenCalledTimes(times);
+    // This is the whole log.
+    expect(lines.flatMap(({ mock }) => mock.calls.map(([entry]) => JSON.parse(entry as string)))).toEqual([
+      { evento: "pedido_demo", rota: DEMO, codigo: status, duracao_ms: expect.any(Number) },
+    ]);
   });
 });
 
