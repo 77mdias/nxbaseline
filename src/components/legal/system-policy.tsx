@@ -317,11 +317,11 @@ export const SYSTEM_POLICY: LegalText = {
       title: "9. Cookies",
       body: (
         <>
-          <p>Usamos só dois, e nenhum serve para propaganda ou para seguir você em outros sites:</p>
+          <p>No app, usamos só dois, e nenhum serve para propaganda ou para seguir você em outros sites:</p>
           <Table
             head={["Cookie", "Para quê", "Quando some"]}
             rows={[
-              [<><code>nx_sessao</code></>, "Manter você dentro do sistema", "Em 30 dias, ou ao sair"],
+              [<><code>__Host-nx_sessao</code></>, "Manter você dentro do sistema", "Em 30 dias, ou ao sair"],
               [
                 <><code>ultimo_acesso</code></>,
                 "Lembrar a última arena e o último perfil, para aparecerem primeiro na lista",
