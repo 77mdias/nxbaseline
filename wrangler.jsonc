@@ -74,14 +74,19 @@
       "version_metadata": { "binding": "VERSAO" },
       // The only addresses that get e-mail from here. The deploy refuses this list in production.
       "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1", "EMAIL_PERMITIDOS"] },
-      "vars": { "AMBIENTE": "homologacao" }
+      "vars": {
+        "AMBIENTE": "homologacao",
+        "APP_URL": "https://nxbaseline-hml.wdias.tech",
+        "NEXA_URL": "https://nxbaseline-nexa-hml.wdias.tech"
+      }
     },
     "producao": {
       // Not `nxbaseline`, which is the landing.
       "name": "nxbaseline-app",
       // `nxbaseline.wdias.tech` still belongs to the landing. Outside a terminal, wrangler takes a domain from another
-      // Worker without asking, and a rollback does not give it back. So the app goes live here first; then one PR moves
-      // that line here and deletes `wrangler.site.jsonc`. A test refuses the same domain in both files.
+      // Worker without asking, and a rollback does not give it back. One PR moves that line here and deletes
+      // `wrangler.site.jsonc`; a test refuses the same domain in both files. Until then the deploy refuses production,
+      // because `APP_URL`, in every invite, would lead to an address that does not open the app.
       "routes": [{ "pattern": "nxbaseline-nexa.wdias.tech", "custom_domain": true }],
       "hyperdrive": [
         { "binding": "DB_APP", "id": "PENDENTE" },
@@ -102,7 +107,11 @@
       "ratelimits": [{ "name": "ENTRY_LIMIT_IP", "namespace_id": "7722", "simple": { "limit": 30, "period": 60 } }],
       "version_metadata": { "binding": "VERSAO" },
       "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
-      "vars": { "AMBIENTE": "producao" }
+      "vars": {
+        "AMBIENTE": "producao",
+        "APP_URL": "https://nxbaseline.wdias.tech",
+        "NEXA_URL": "https://nxbaseline-nexa.wdias.tech"
+      }
     }
   }
 }

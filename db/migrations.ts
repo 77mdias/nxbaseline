@@ -5,12 +5,8 @@ const MIGRATION = /^(\d+).*\.sql$/;
 
 const migrationsIn = (dir: string) => readdirSync(dir).filter((file) => MIGRATION.test(file)).toSorted();
 
-/** Version of the last migration: the build keeps it, and `/api/saude` looks for it in the database. */
-export function lastMigration(dir = "db/migrations"): string {
-  const version = MIGRATION.exec(migrationsIn(dir).at(-1) ?? "")?.[1];
-  if (!version) throw new Error(`no migration in ${dir}`);
-  return version;
-}
+/** The version of every migration: the build keeps them, and `/api/saude` looks for them in the database. */
+export const migrationVersions = (dir = "db/migrations") => migrationsIn(dir).map((file) => file.replace(MIGRATION, "$1"));
 
 /** Files that erase, rename or retype something without the line that approves it. */
 export const unapprovedMigrations = (dir = "db/migrations") =>

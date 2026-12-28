@@ -55,6 +55,16 @@ it("only staging has a list of who may get e-mail, and sends every file through 
 
 const redirect = () => httpsRedirect(new URL("http://nxbaseline-hml.wdias.tech/entrar")) ?? new Response();
 
+it("each environment knows its own addresses, and production has one that is still of the landing", () => {
+  const addresses = environments.map(({ vars }) => [vars.APP_URL, vars.NEXA_URL]);
+  expect(addresses).toEqual([
+    ["https://nxbaseline-hml.wdias.tech", "https://nxbaseline-nexa-hml.wdias.tech"],
+    ["https://nxbaseline.wdias.tech", "https://nxbaseline-nexa.wdias.tech"],
+  ]);
+  const undeclared = environments.map((config, index) => addresses[index]?.filter((url) => !domains(config).some((domain) => url === `https://${domain}`)));
+  expect(undeclared).toEqual([[], domains(landing).map((domain) => `https://${domain}`)]);
+});
+
 it("hides even the redirect to https in staging, and nothing elsewhere", () => {
   const hidden = hideStaging(redirect(), "homologacao");
   expect([hidden.status, hidden.headers.get("Location")]).toEqual([308, "https://nxbaseline-hml.wdias.tech/entrar"]);

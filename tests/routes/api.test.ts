@@ -5,7 +5,7 @@ import { answerError } from "@/server/api/create";
 import { refuseForeignOrigin } from "@/server/api/origin";
 import type { ApiEnv, Env } from "@/server/env";
 import { Hono } from "hono";
-import { lastMigration } from "../../db/migrations";
+import { migrationVersions } from "../../db/migrations";
 import { hyperdrive, ownerUrl } from "../db/connection";
 import { owner } from "../db/fixtures";
 
@@ -42,14 +42,18 @@ describe("health", () => {
     }
   });
 
-  it("answers 503 with a database behind it, even if a later migration is there", async () => {
-    const version = lastMigration();
-    await owner`update schema_migrations set version = '20990101000000' where version = ${version}`;
-    try {
-      const lines = [{ evento: "saude", resultado: "banco_atrasado_ou_papel_errado" }];
-      expect(await health(databases())).toEqual({ status: 503, body: unavailable, lines });
-    } finally {
-      await owner`update schema_migrations set version = ${version} where version = '20990101000000'`;
+  // Two pull requests may go in out of the order of their migrations.
+  it("answers 503 while any migration is missing, even if later ones are there", async () => {
+    const versions = migrationVersions();
+    expect(versions.length).toBeGreaterThan(2);
+    for (const version of versions) {
+      await owner`delete from schema_migrations where version = ${version}`;
+      try {
+        const lines = [{ evento: "saude", resultado: "banco_atrasado_ou_papel_errado" }];
+        expect(await health(databases())).toEqual({ status: 503, body: unavailable, lines });
+      } finally {
+        await owner`insert into schema_migrations (version) values (${version})`;
+      }
     }
   });
 

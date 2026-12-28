@@ -6,8 +6,8 @@ import type { ApiEnv, Env } from "../env";
 import { log } from "../log";
 import { fail, requireRole } from "./access";
 
-/** Version of the last migration this code needs, written by the build (`vite.config.ts`). */
-declare const ULTIMA_MIGRATION: string;
+/** The migrations this code needs, separated by commas. The build writes them (`vite.config.ts`). */
+declare const MIGRATIONS: string;
 
 export const saude = new Hono<ApiEnv>();
 
@@ -17,7 +17,7 @@ saude.get("/vivo", requireRole("publico"), (c) => c.json({ vivo: true }));
 /** False when the database is behind this code, or when the connection has another role: with the owner, no RLS holds. */
 function isReady(hyperdrive: Hyperdrive, role: string): Promise<boolean> {
   return withDb(hyperdrive, async (db) => {
-    const [row] = await db.execute(sql`select current_user = ${role} and migration_aplicada(${ULTIMA_MIGRATION}) as ready`);
+    const [row] = await db.execute(sql`select current_user = ${role} and tem_migrations(string_to_array(${MIGRATIONS}, ',')) as ready`);
     return row?.ready === true;
   });
 }

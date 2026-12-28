@@ -22,12 +22,17 @@ type Config = {
   routes?: (string | { pattern: string })[];
   hyperdrive: { binding: string; id?: string }[];
   secrets?: { required?: string[] };
+  vars?: Record<string, unknown>;
 };
 type Target = { config: Config; owner: string; publish: boolean; migrations?: string; build?: string };
 type Result = { ok: boolean; stdout: string; stderr: string };
 
-/** Stands in the screens for the contact of the support, until someone writes the real one. */
-const PLACEHOLDER = "[contato a confirmar]";
+/** What stands for a text nobody wrote yet, as it gets to the build, and what has to change. */
+const DRAFTS: [mark: RegExp, change: string][] = [
+  [/\[contato a confirmar\]/, '"[contato a confirmar]" pelo contato de verdade'],
+  // The version each person accepts, and the page that shows the text.
+  [/["'`]rascunho|Isto (?:é|\\xe9|\\u00e9) um rascunho/i, "os Termos de Uso em rascunho pelos definitivos"],
+];
 const SECONDS_BETWEEN_CHECKS = 5;
 /** One good answer may come from the only place that has the new version so far. */
 const CHECKS_IN_A_ROW = 3;
@@ -83,12 +88,21 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
     throw new Error(`apaga, renomeia ou troca tipo sem a linha "-- destrutiva: aprovada": ${unapproved.join(", ")}.`);
   }
 
+  // The links in messages: one that leads nowhere, or to plain http, would only show up in the inbox of someone.
+  for (const variable of ["APP_URL", "NEXA_URL"]) {
+    const value = config.vars?.[variable];
+    if (!hosts.some((host) => value === `https://${host}`)) {
+      throw new Error(`${variable} precisa ser https:// com um endereço de "routes" deste ambiente, sem barra no fim. Está: ${JSON.stringify(value) ?? "vazio"}.`);
+    }
+  }
+
   // In what is ready, server and browser, because that is what people get. Source maps repeat the code and its comments.
-  const unfinished = readdirSync(build, { recursive: true, encoding: "utf8", withFileTypes: true })
-    .filter((file) => file.isFile() && !file.name.endsWith(".map"))
-    .some((file) => readFileSync(resolve(file.parentPath, file.name)).includes(PLACEHOLDER));
-  if (unfinished) {
-    const problem = `falta trocar "${PLACEHOLDER}" pelo contato de verdade, no texto das telas.`;
+  const built = readdirSync(build, { recursive: true, encoding: "utf8", withFileTypes: true })
+    .filter((file) => file.isFile() && /\.(?:m?js|html|json|txt|rsc)$/.test(file.name))
+    .map((file) => readFileSync(resolve(file.parentPath, file.name), "utf8"));
+  const changes = DRAFTS.filter(([mark]) => built.some((text) => mark.test(text))).map(([, change]) => change);
+  if (changes.length > 0) {
+    const problem = `falta trocar ${changes.join(" e ")}.`;
     if (publish && config.targetEnvironment === "producao") throw new Error(`${problem} O banco e o Worker não foram tocados.`);
     console.log(`Aviso: ${problem} Assim, a publicação em produção é recusada.`);
   }

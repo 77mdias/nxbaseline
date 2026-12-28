@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { unstable_readConfig as readConfig } from "wrangler";
-import { lastMigration } from "../../db/migrations";
+import { migrationVersions } from "../../db/migrations";
 import { openRoles } from "../../db/seed/index.ts";
 import { deploy, type Outside } from "../../scripts/deploy";
 import { setThrowawayPasswords } from "../../scripts/role-passwords";
@@ -78,6 +78,7 @@ const config = {
   routes: HOSTS.map((pattern) => ({ pattern, custom_domain: true })),
   hyperdrive: ["DB_APP", "DB_AUTH"].map((binding) => ({ binding, id: "0".repeat(32) })),
   secrets: { required: ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
+  vars: { APP_URL: "https://app.example.com", NEXA_URL: "https://nexa.example.com" } as Record<string, string | undefined>,
 };
 
 type World = {
@@ -156,7 +157,7 @@ describe("a deploy that goes well", () => {
     expect(waited).toBe(7 * 5);
     expect(output).toContain("Saúde: certa | sem resposta\nSaúde: certa | 503\nSaúde: certa | certa");
     expect(output).toContain("No ar e com saúde: app.example.com, nexa.example.com");
-    expect((await applied(ready)).at(-1)).toBe(lastMigration());
+    expect(await applied(ready)).toEqual(migrationVersions());
   });
 
   it("even if the version before still answers for a minute", async () => {
@@ -197,22 +198,47 @@ describe("the code stays as it was", () => {
     expect((await empty`select to_regclass('schema_migrations') as tabela`)[0]?.tabela).toBeNull();
   });
 
-  it("when the build for production still has a contact to fill in", async () => {
-    const production = { ...config, targetEnvironment: "producao" };
-    for (const file of ["server/ssr/entrar.js", "client/_next/static/entrar.js"]) {
-      const build = withBuild({ "server/index.js": "export {}", [file]: 'const contato="[contato a confirmar]"' });
-      const { error, calls } = await attempt({ config: production, build });
-      expect(error).toBe('falta trocar "[contato a confirmar]" pelo contato de verdade, no texto das telas. O banco e o Worker não foram tocados.');
-      expect(calls).toEqual([]);
+  const production = { ...config, targetEnvironment: "producao" };
 
-      const rehearsal = await attempt({ config: production, build, publish: false });
-      expect([rehearsal.error, rehearsal.output]).toEqual(["", expect.stringContaining('Aviso: falta trocar "[contato a confirmar]"')]);
-      const staging = await attempt({ build });
-      expect([staging.error, staging.output]).toEqual(["", expect.stringContaining('Aviso: falta trocar "[contato a confirmar]"')]);
-    }
-    const finished = withBuild({ "server/index.js": "export {}", "server/index.js.map": "[contato a confirmar]" });
-    const { error, output } = await attempt({ config: production, build: finished });
+  // A-63 and A-71.
+  it.each([
+    ["the contact, on the server", "server/ssr/entrar.js", 'const contato="[contato a confirmar]"', '"[contato a confirmar]" pelo contato de verdade'],
+    ["the contact, in the browser", "client/_next/static/entrar.js", "children:`[contato a confirmar]`", '"[contato a confirmar]" pelo contato de verdade'],
+    ["the version of the terms", "server/index.js", 'const versao="rascunho-1"', "os Termos de Uso em rascunho pelos definitivos"],
+    ["another version of them", "server/index.js", "aceitar(`rascunho 2027`)", "os Termos de Uso em rascunho pelos definitivos"],
+    ["the page of the terms", "client/_next/static/termos.js", 'children:"Isto é um rascunho. O texto', "os Termos de Uso em rascunho pelos definitivos"],
+    ["the page, with the letters escaped", "client/_next/static/termos.js", String.raw`"Isto \xE9 um rascunho."`, "os Termos de Uso em rascunho pelos definitivos"],
+  ])("when the build for production still has a draft: %s", async (_case, file, content, missing) => {
+    const build = withBuild({ "server/index.js": "export {}", [file]: content });
+    const before = await applied(empty).catch(() => "none");
+    const { error, calls } = await attempt({ config: production, owner: urls.empty, build });
+    expect(error).toBe(`falta trocar ${missing}. O banco e o Worker não foram tocados.`);
+    expect([calls, await applied(empty).catch(() => "none")]).toEqual([[], before]);
+
+    const warned = expect.stringContaining(`Aviso: falta trocar ${missing}`);
+    const rehearsal = await attempt({ config: production, build, publish: false });
+    expect([rehearsal.error, rehearsal.output]).toEqual(["", warned]);
+    const staging = await attempt({ build });
+    expect([staging.error, staging.output]).toEqual(["", warned]);
+  });
+
+  it("but not for a source map, or for the word in the middle of a text", async () => {
+    const build = withBuild({ "server/index.js": 'const texto="Salvo como rascunho"', "server/index.js.map": '"rascunho-1" [contato a confirmar]' });
+    const { error, output } = await attempt({ config: production, build });
     expect([error, output]).toEqual(["", expect.not.stringContaining("Aviso")]);
+  });
+
+  it.each([
+    ["APP_URL", undefined],
+    ["NEXA_URL", ""],
+    ["APP_URL", "http://app.example.com"],
+    ["NEXA_URL", "https://nexa.example.com/"],
+    ["APP_URL", "https://outro.example.com"],
+    ["APP_URL", "https://app.example.com.br"],
+  ])("when %s is %j, which is not a declared address", async (name, value) => {
+    const { error, calls } = await attempt({ config: { ...config, vars: { ...config.vars, [name]: value } } });
+    expect(error).toContain(`${name} precisa ser https:// com um endereço de "routes" deste ambiente, sem barra no fim`);
+    expect(calls).toEqual([]);
   });
 
   it("when production has the list of addresses of staging", async () => {

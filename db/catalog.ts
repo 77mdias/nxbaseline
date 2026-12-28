@@ -34,7 +34,7 @@ const FUNCTIONS: Record<string, string[]> = {
   "conferir_vinculo_do_app()": [],
   "conferir_conta_do_vinculo()": [],
   "arena_por_slug(text)": ["nx_app", "nx_auth"],
-  "migration_aplicada(text)": ["nx_app", "nx_auth"],
+  "tem_migrations(text[])": ["nx_app", "nx_auth"],
   "preparar_provisoria(uuid, text)": ["nx_app"],
   "gestores_da_arena()": ["nx_app"],
   "meus_vinculos()": ["nx_auth"],

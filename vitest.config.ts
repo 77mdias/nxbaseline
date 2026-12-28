@@ -1,9 +1,9 @@
 import { defineConfig } from "vitest/config";
-import { lastMigration } from "./db/migrations.ts";
+import { migrationVersions } from "./db/migrations.ts";
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  define: { ULTIMA_MIGRATION: JSON.stringify(lastMigration()) },
+  define: { MIGRATIONS: JSON.stringify(migrationVersions().join()) },
   test: {
     projects: [
       { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },

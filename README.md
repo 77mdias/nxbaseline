@@ -79,7 +79,7 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define, com `pnpm db:role-passwords`.
-- `/api/saude` responde 200 só se as duas conexões usam o papel certo e o banco tem a última migration que o código espera. Banco à frente do código é aceito, porque é como ele fica depois de uma volta. `/api/vivo` não toca no banco.
+- `/api/saude` responde 200 só se as duas conexões usam o papel certo e o banco tem todas as migrations que o código conhece, sem depender da ordem em que os PRs entraram. Banco à frente do código é aceito, porque é como ele fica depois de uma volta. `/api/vivo` não toca no banco.
 
 ## Publicar o app
 
@@ -87,7 +87,7 @@ O `wrangler.jsonc` declara dois ambientes e marca com `PENDENTE` o id do que ain
 
 | | Homologação | Produção |
 |---|---|---|
-| Endereços | `nxbaseline-hml.wdias.tech`, `nxbaseline-nexa-hml.wdias.tech` | `nxbaseline-nexa.wdias.tech` |
+| Endereços | `nxbaseline-hml.wdias.tech`, `nxbaseline-nexa-hml.wdias.tech` | `nxbaseline.wdias.tech` (hoje da landing), `nxbaseline-nexa.wdias.tech` |
 | Dados | só inventados | reais |
 | E-mail | só para a lista do segredo `EMAIL_PERMITIDOS`, comparada pelo endereço inteiro. Sem a lista, nada sai e a saúde falha | para qualquer pessoa. A publicação recusa a lista |
 | Buscadores | `X-Robots-Tag: noindex, nofollow` em toda resposta | livres |
@@ -99,7 +99,7 @@ Em *Actions* → *deploy* → *Run workflow*, na `main`, escolha o ambiente. **E
 
 A ordem é banco antes do código, e para no primeiro erro:
 
-1. Recusa Hyperdrive pendente, migration destrutiva sem aprovação, segredo que falta no Worker e, em produção, build com `[contato a confirmar]`.
+1. Recusa Hyperdrive pendente, `APP_URL` ou `NEXA_URL` que não seja `https://` com um endereço de `routes`, migration destrutiva sem aprovação e segredo que falta no Worker. Em produção, recusa também um build com `[contato a confirmar]` ou com os Termos de Uso em rascunho; em homologação, só avisa.
 2. Aplica as migrations. Se uma falha, o Worker não é tocado.
 3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, `nx_nexa` com login, dono sem `BYPASSRLS`.
 4. Publica e espera `/api/saude` responder 200 três vezes seguidas em cada endereço. A versão anterior ainda responde por até um minuto, então a pergunta leva o id da nova no cabeçalho `X-Versao`: outra versão responde 503, sem dizer qual é.
@@ -107,7 +107,7 @@ A ordem é banco antes do código, e para no primeiro erro:
 
 Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DATABASE_URL_OWNER` (com `sslmode=verify-full`), `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`. O `app:setup` já faz isso na homologação. Os segredos do app ficam no Worker: `pnpm exec wrangler secret put <nome> --name <worker>` pergunta o valor sem mostrar.
 
-**O endereço da landing.** `nxbaseline.wdias.tech` ainda é do Worker `nxbaseline`. Em produção, o app se chama `nxbaseline-app` e estreia em `nxbaseline-nexa.wdias.tech`. A troca é um PR à parte, que põe o endereço em `producao` e apaga `wrangler.site.jsonc` e `src/site.ts`. Antes dela, o app precisa receber sozinho o pedido de demonstração, que hoje depende do destinatário e dos limites da landing. Uma trava do CI impede o mesmo endereço nos dois arquivos: fora de um terminal, o wrangler tira o domínio do outro Worker sem perguntar, e a volta não o devolve.
+**O endereço da landing.** `nxbaseline.wdias.tech` ainda é do Worker `nxbaseline`, e o link de todo convite aponta para lá (`APP_URL`). Por isso a publicação em produção é recusada até um PR pôr esse endereço em `routes` de `producao` e apagar `wrangler.site.jsonc` e `src/site.ts`. O app assume o endereço, com a landing e o formulário dentro dele, **antes** de a Nexa cadastrar a primeira arena. Antes dessa troca, o app precisa receber sozinho o pedido de demonstração, que hoje depende do destinatário e dos limites da landing. Uma trava do CI impede o mesmo endereço nos dois arquivos: fora de um terminal, o wrangler tira o domínio do outro Worker sem perguntar, e a volta não o devolve.
 
 ## Entrada e sessão
 
