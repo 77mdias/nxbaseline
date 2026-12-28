@@ -16,14 +16,17 @@ type SignInFormProps = {
   forgot: ReactNode;
   onSignedIn: (links: Link[]) => void;
   onTemporaryPassword?: () => void;
+  /** Only at the panel of Nexa, with whether the account already has one. */
+  onSecondFactor?: (configured: boolean) => void;
 };
 
-export function SignInForm({ arena, help, forgot, onSignedIn, onTemporaryPassword }: SignInFormProps) {
+export function SignInForm({ arena, help, forgot, onSignedIn, onTemporaryPassword, onSecondFactor }: SignInFormProps) {
   async function send(fields: Fields) {
     const { answer, refusal } = await sendAccess("POST /entrar", arena ? { ...fields, arena } : fields);
     if (refusal) return refusal;
     if (answer.passo === "pronto") onSignedIn(answer.vinculos);
     else if (answer.passo === "trocar_senha" && onTemporaryPassword) onTemporaryPassword();
+    else if (answer.passo === "segundo_fator" && onSecondFactor) onSecondFactor(answer.configurado);
     // A Nexa account signs in at its own address: here it gets the answer of a wrong password, like any other.
     else return arena ? refusals.credencial_na_arena : refusals.credencial;
     return "leaving" as const;

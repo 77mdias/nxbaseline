@@ -5,6 +5,7 @@ const STATUS = {
   paid: { className: "ds-tag-paid", icon: "check" },
   due: { className: "ds-tag-due", icon: "clock" },
   late: { className: "ds-tag-late", icon: "alert" },
+  over: { className: "ds-tag-due", icon: "close" },
 } satisfies Record<string, { className: string; icon: IconName }>;
 
 /** The text carries the status ("Pago dia 4", "Vence dia 15", "Atrasado 7 dias"); color and icon only repeat it. */

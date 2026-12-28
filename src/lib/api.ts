@@ -3,6 +3,9 @@ import { headers } from "next/headers";
 import { api } from "@/server/api";
 import type { Env } from "@/server/env";
 
+/** Host of the app, where the arenas are. The panel of Nexa is at another one, so it comes from the setting. */
+export const appHost = (): string => URL.parse((env as Env).APP_URL)?.host ?? "";
+
 /**
  * The only door between screens and server: calls the API inside the process, without network, with
  * the headers (and so the session) of the page request. Same checks as a call from the browser.

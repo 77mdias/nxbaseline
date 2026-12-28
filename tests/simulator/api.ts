@@ -13,10 +13,13 @@ import type { ApiEnv } from "@/server/env";
  * `tests/simulator/vite.config.ts` puts it in place: `pnpm build` never sees this folder.
  *
  * What is typed picks the answer, and one cookie keeps who is "signed in":
- *   login    aluno@ dois@ dupla@ professor@ gestor@ socio@ responsavel@ semacesso@ antigo@ nexa@ bloqueado@ (any
- *            domain), or the phone (11) 90000-0001, which has a temporary password
+ *   login    aluno@ dois@ dupla@ professor@ gestor@ socio@ responsavel@ semacesso@ antigo@ bloqueado@ (any domain), or
+ *            the phone (11) 90000-0001, which has a temporary password; at /nexa/entrar, nexa@, or nexanova@ to turn on
+ *            the second factor
  *   senha    anything; `errada` is refused, `repetida-1`, `curta-gestor` and `password1` are refused as a new one
- *   codigo   any six numbers but 000000
+ *   codigo   any six numbers but 000000, and 999999 when the ten minutes are over; `errado` as a reserve code
+ *   conta    to change its e-mail: ninguem@ has none, and deoutro@ belongs to another
+ *   endereco `em-uso` is taken, and an organization that already exists has no room for another arena
  *   convite  aluno, telefone, gestor; anything else is not good any more
  */
 const ARENA = { slug: "arena-exemplo", nome: "Arena Exemplo" };
@@ -72,7 +75,7 @@ routes.post("/entrar", async (c) => {
     signIn(c, "provisoria");
     return c.json({ passo: "trocar_senha" });
   }
-  if (account === "nexa") return c.json({ passo: "segundo_fator", configurado: true });
+  if (/^nexa(nova)?$/.test(account) && pedido.senha !== "errada") return c.json({ passo: "segundo_fator", configurado: account === "nexa" });
   const links = ACCOUNTS[account];
   if (!links || pedido.senha === "errada") return refuse(c, refusal(pedido.arena ? "credencial_na_arena" : "credencial"));
   if (pedido.arena && !links.some(({ arena }) => arena.slug === pedido.arena)) return refuse(c, refusal("sem_vinculo"));
@@ -103,8 +106,22 @@ routes.post("/senha/nova", async (c) => {
   const wrong = refusedPassword(pedido.senha);
   if (wrong) return refuse(c, wrong);
   const account = pedido.email.split("@")[0] ?? "";
+  if (account === "nexa") return pedido.senha.length < 15 ? refuse(c, refusal("senha_curta_nexa")) : c.json({ passo: "segundo_fator", configurado: true });
   signIn(c, account);
   return c.json(signedIn(account));
+});
+
+routes.post("/2fa", async (c) => {
+  const { pedido, campos } = checkBody(contract.secondFactor, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.acao === "ligar") {
+    return pedido.senha === "errada" ? refuse(c, refusal("senha_do_gestor")) : c.json(examples["POST /2fa"].respostas.ligar);
+  }
+  if (pedido.acao === "confirmar" && pedido.codigo === "999999") return refuse(c, NO_SESSION);
+  if (pedido.acao === "confirmar" && pedido.codigo === "000000") return refuse(c, refusal("codigo_do_aplicativo"));
+  if (pedido.acao === "usar_reserva" && pedido.codigo_reserva === "errado") return refuse(c, refusal("codigo_reserva"));
+  signIn(c, "nexa");
+  return c.json(examples["POST /2fa"].respostas.confirmado);
 });
 
 const links = (c: Context) => (who(c) === "renovado" ? ACCOUNTS.antigo : ACCOUNTS[who(c)]);
@@ -162,6 +179,48 @@ routes.post("/:arena/convites/:token", async (c) => {
   if (wrong) return refuse(c, wrong);
   signIn(c, papel);
   return c.json({ vinculo: { arena, papel } });
+});
+
+// ---- The panel of Nexa. `nexavazia` has no arena, and `foradaqui` is whoever opens it at the address of the app. ----
+
+type NexaArena = contract.AccessAnswer<"GET /nexa/arenas">["arenas"][number];
+const arenas: NexaArena[] = [...examples["GET /nexa/arenas"].respostas.duas.arenas];
+const incomplete = arenas[1] as NexaArena;
+
+const nexaOnly: MiddlewareHandler = async (c, next) => {
+  if (who(c) === "foradaqui") return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não encontrado." } });
+  if (who(c) === "falha") return refuse(c, { erro: { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." } });
+  return who(c).startsWith("nexa") ? next() : refuse(c, NO_SESSION);
+};
+
+routes.get("/nexa/arenas", nexaOnly, (c) => c.json({ arenas: who(c) === "nexavazia" ? [] : arenas }));
+
+routes.post("/nexa/arenas", nexaOnly, async (c) => {
+  const { pedido, campos } = checkBody(contract.newArena, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.slug === "em-uso") return refuse(c, refusal("slug_em_uso"));
+  if (pedido.organizacao.tipo === "existente") return refuse(c, refusal("limite_unidades"));
+  const { nome, slug, organizacao, cnpj = null, endereco = null, contato_privacidade = null } = pedido;
+  const arena: NexaArena = { ...incomplete, nome, slug, cnpj, endereco, contato_privacidade };
+  return c.json({ arena: { ...arena, organizacao: { ...arena.organizacao, nome: organizacao.nome, plano: organizacao.plano } } });
+});
+
+routes.patch("/nexa/arenas/:id", nexaOnly, async (c) => {
+  const { pedido, campos } = checkBody(contract.arenaCorrection, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  const arena = arenas.find(({ id }) => id === c.req.param("id"));
+  if (!arena) return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não achamos esta arena." } });
+  const { gestor, ...data } = pedido;
+  return gestor && arena.teve_gestor ? refuse(c, refusal("ja_teve_gestor")) : c.json({ arena: { ...arena, ...data } });
+});
+
+routes.post("/nexa/contas/trocar-email", nexaOnly, async (c) => {
+  const { pedido, campos } = checkBody(contract.lostEmailChange, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.email_novo === pedido.email_atual) return refuse(c, invalid({ email_novo: "Use um e-mail diferente do atual." }));
+  if (pedido.codigo === "000000") return refuse(c, refusal("codigo_do_aplicativo"));
+  if (pedido.email_atual.startsWith("ninguem@")) return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não achamos conta com este e-mail." } });
+  return pedido.email_novo.startsWith("deoutro@") ? refuse(c, refusal("email_de_outra_conta")) : c.json({ ok: true });
 });
 
 export const api = createApi();

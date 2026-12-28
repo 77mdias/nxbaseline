@@ -21,6 +21,8 @@ export const ROLE_NAMES: Record<ArenaRole, string> = {
 export const NOTICES = {
   sessao: "Sua sessão terminou. Entre de novo.",
   saiu: "Você saiu.",
+  /** Never in an address: the screen of the second factor is the one that finds it out. */
+  tempo: "O tempo acabou. Entre de novo.",
 } as const;
 
 export type Panel = "gestor" | "professor" | "eu";
@@ -54,7 +56,7 @@ export function startPath(links: Link[], arena?: string): string {
 }
 
 /** Whoever comes here always gets the form, even if the account still answers: a manager screen asks for a newer sign-in. */
-export const signInAgainPath = (arena: string, back: string) => `/${arena}?aviso=sessao&volta=${encodeURIComponent(back)}`;
+export const signInAgainPath = (entrance: string, back: string) => `/${entrance}?aviso=sessao&volta=${encodeURIComponent(back)}`;
 
 const HERE = "http://aqui.invalid";
 

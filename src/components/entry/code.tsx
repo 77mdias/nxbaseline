@@ -1,22 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import { CODE_MINUTES, CODE_RESEND_SECONDS } from "@/contracts/acesso";
 import type { Refusal } from "@/lib/send-access";
 import { TextField } from "../ui/field";
 import { TextButton } from "./link";
 
+type CodeFieldProps = { label?: string; help?: string; error?: string; ref?: Ref<HTMLInputElement> };
+
 /** One field for the six numbers. No limit of characters: whoever pastes "123 456" would lose the last one. */
-export const CodeField = ({ label = "Código de 6 números", error }: { label?: string; error?: string }) => (
-  <TextField
-    autoComplete="one-time-code"
-    error={error}
-    help={`Vale por ${CODE_MINUTES} minutos.`}
-    inputMode="numeric"
-    label={label}
-    name="codigo"
-    required
-  />
+export const CodeField = ({ label = "Código de 6 números", help = `Vale por ${CODE_MINUTES} minutos.`, ...field }: CodeFieldProps) => (
+  <TextField {...field} autoComplete="one-time-code" help={help} inputMode="numeric" label={label} name="codigo" required />
 );
 
 const wait = () => Date.now() + CODE_RESEND_SECONDS * 1000;

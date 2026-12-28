@@ -52,9 +52,10 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/services/nexa` | O que o painel da Nexa faz: arenas, convite do primeiro gestor e e-mail perdido |
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
-| `src/lib/access.ts` | Quem está entrando. Toda página de painel começa com `enter(arena, papéis, página)`: sem sessão, leva a Entrar com o caminho de volta; sem o papel, 403 |
+| `src/lib/access.ts` | Quem está entrando. Toda página de painel começa com `enter(arena, papéis, página)`: sem sessão, leva a Entrar com o caminho de volta; sem o papel, 403. As de `/nexa` começam com `enterNexa(página)`, que também dá 404 no endereço do app |
 | `src/lib/send-access.ts` | `sendAccess`: toda escrita das telas de acesso, por `fetch`. Não defina `mode`: no convite, o Firefox mandaria `Origin: null`, e a API recusa |
 | `src/components/entry`, `src/components/shell` | Telas de entrada, convite e erro · casca dos painéis |
+| `src/components/nexa`, `src/app/nexa` | Telas do painel da Nexa. `panel(...)` põe a casca em volta de cada página. O `uqr`, que desenha o QR do segundo fator, só entra em `/nexa/entrar` |
 | `src/app/app-theme.css` | Tema escuro do app, pelo aparelho. Vale onde houver `data-theme="auto"`; a landing não tem e fica clara |
 | `tests/simulator` | API inventada para abrir as telas no navegador sem banco. Fica fora do build |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
@@ -68,7 +69,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 
 ## Ver as telas sem banco
 
-O simulador responde pelo contrato, com dados inventados, e o que você digita escolhe a resposta. A lista está no começo de `tests/simulator/api.ts`: por exemplo, `dois@exemplo.example` tem dois acessos, a senha `errada` é recusada e `/arena-exemplo/convite/telefone` abre um convite.
+O simulador responde pelo contrato, com dados inventados, e o que você digita escolhe a resposta. A lista está no começo de `tests/simulator/api.ts`: por exemplo, `dois@exemplo.example` tem dois acessos, a senha `errada` é recusada, `/arena-exemplo/convite/telefone` abre um convite e `nexanova@exemplo.example`, em `/nexa/entrar`, liga o segundo fator.
 
 ```sh
 ./wt-run.sh --no-secrets -- pnpm exec vite dev --config tests/simulator/vite.config.ts
@@ -128,6 +129,8 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 ## Entrada e sessão
 
 - **App e painel da Nexa são o mesmo Worker em dois endereços**, `APP_URL` e `NEXA_URL`, comparados por igualdade (`src/server/address.ts`). Outro endereço, ou variável faltando, recebe 404; só `/api/vivo` e `/api/saude` respondem em qualquer um. `/nexa/…` só existe no painel. Entrar, sair, senha, segundo fator e `/eu` existem nos dois. Todo o resto só existe no app, então rota nova já nasce do lado certo.
+- **As páginas abrem nos dois endereços; quem separa é a API.** Por isso toda página de `/nexa` a consulta antes de montar, e o título dela sai de `nexaTitle`: no app, é a mesma 404 de qualquer endereço que não existe.
+- Segredo do segundo fator, QR e códigos de reserva só existem na memória da tela `/nexa/entrar`: nunca em endereço, título, log, armazenamento do navegador ou HTML do servidor.
 - No painel só vale conta da Nexa, com segundo fator, e no app só conta que não é. Isso é conferido ao entrar, ao recuperar a senha e a cada pedido com sessão. No endereço errado, a resposta é a de senha errada.
 - Link de mensagem usa `inviteLink`, que parte de `APP_URL`, nunca do endereço do pedido.
 - O painel só alcança as arenas pelas funções do `nx_nexa`, dentro de `asNexa` (`src/server/services/nexa`).
@@ -200,6 +203,7 @@ O wrangler não pede confirmação: se alguém tiver mudado este Worker pelo pai
 O CI recusa:
 
 - rota de API sem `requireRole(...)` como primeiro passo;
+- página de painel que não confere quem está entrando na primeira linha;
 - página, arquivo público ou rota de API cujo primeiro nome falte em `src/contracts/reserved-names.ts`, porque poderia colidir com o endereço de uma arena;
 - tela que importe `src/server` ou recursos da Cloudflare;
 - arquivo público fora da lista `run_worker_first` do `wrangler.jsonc`, porque sairia sem os cabeçalhos de segurança;

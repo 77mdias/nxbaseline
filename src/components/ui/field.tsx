@@ -28,7 +28,7 @@ export function useMessages({ help, error }: Pick<FieldProps, "help" | "error">)
           </p>
         )}
         {help && (
-          <p className="mt-1.5 text-base leading-[1.4]" id={helpId}>
+          <p className="mt-1.5 text-base leading-[1.4] wrap-anywhere" id={helpId}>
             {help}
           </p>
         )}
@@ -90,7 +90,7 @@ export function RadioField({ label, name, help, error, options, defaultValue, re
               value={option.value}
             />
             <span
-              className={`flex min-h-12.5 items-center justify-center gap-2 rounded-btn bg-surface px-2 font-bold text-text group-hover:bg-accent-pale peer-checked:bg-text peer-checked:text-bg peer-focus-visible:outline-offset-3 peer-focus-visible:[outline:var(--border-focus)] ${error ? "border-3 border-late" : "border-[1.5px] border-text"}`}
+              className={`flex min-h-12.5 items-center justify-center gap-2 rounded-btn bg-surface px-2 py-1.5 text-center leading-[1.3] font-bold text-text group-hover:bg-accent-pale peer-checked:bg-text peer-checked:text-bg peer-focus-visible:outline-offset-3 peer-focus-visible:[outline:var(--border-focus)] ${error ? "border-3 border-late" : "border-[1.5px] border-text"}`}
             >
               <Icon className="hidden size-5 stroke-3 group-has-checked:block" name="check" />
               {option.label}

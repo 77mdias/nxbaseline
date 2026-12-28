@@ -25,6 +25,13 @@ const DRAWINGS = {
       <path d="M3.5 21.5c.5-4.5 4-7 8.5-7s8 2.5 8.5 7" />
     </>
   ),
+  mail: (
+    <>
+      <rect height="16" rx="2" width="20" x="2" y="4" />
+      <path d="m3 6.5 9 7 9-7" />
+    </>
+  ),
+  leave: <path d="M10 3.5H4v17h6M9 12h12M16 7l5 5-5 5" />,
   home: <path d="M3 11 12 3.5 21 11M5.5 9.5V20.5h13V9.5M10 20.5v-6h4v6" />,
   calendar: (
     <>
