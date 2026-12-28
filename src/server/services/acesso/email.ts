@@ -12,6 +12,7 @@ import type { Env } from "../../env";
 import { NO_SESSION, Refusal } from "../../refusal";
 import { checkNewPassword, findAccount, lockAccount, realEmail, record } from "./conta";
 import { emailCode, emailTaken, type Message } from "./mensagens";
+import { refusing } from "./regras";
 
 /**
  * The message for the new address, to send after this is saved. The code only exists after the current password, so an
@@ -58,21 +59,11 @@ export function changeEmail(
       if (conta.nexa !== nexa) throw new Refusal(NO_SESSION);
       await checkNewPassword(tx, conta, senha, { email });
       if (!(await spendCode(tx, code.id))) throw new Refusal(refusals.codigo);
-      await claimEmail(() => tx.update(user).set({ email, emailVerified: true, trocar_senha: false }).where(eq(user.id, contaId)));
+      // Another account may have taken the e-mail after the code went out: it looks like a wrong code.
+      await refusing({ user_email_key: refusals.codigo }, () => tx.update(user).set({ email, emailVerified: true, trocar_senha: false }).where(eq(user.id, contaId)));
       await replacePassword(tx, env, contaId, await hashPassword(senha));
       await record(tx, contaId, ip || null, "email_trocado", "senha_trocada");
       return { sessao: await openSession(tx, env, contaId, { ip: ip || null, nexa }), antigo: realEmail(conta) };
     }),
   );
-}
-
-/** Another account may have taken the e-mail after the code went out: it looks like a wrong code. */
-export async function claimEmail<T>(save: () => PromiseLike<T>): Promise<T> {
-  try {
-    return await save();
-  } catch (error) {
-    const { code, constraint_name } = ((error as Error).cause ?? error) as { code?: string; constraint_name?: string };
-    if (code === "23505" && constraint_name === "user_email_key") throw new Refusal(refusals.codigo);
-    throw error;
-  }
 }

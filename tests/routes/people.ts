@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import type { ArenaRole } from "@/contracts/acesso";
 import { hashPassword } from "@/server/auth/password";
-import { makeAccount, makeArena, makeMember, only, owner, somePhone } from "../db/fixtures";
+import { hashOf, makeAccount, makeArena, makeMember, only, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser } from "./client";
 
 export type Arena = Awaited<ReturnType<typeof makeArena>>;
@@ -48,3 +49,10 @@ export const sessionsOf = (conta: string) => owner<{ token: string; expiresAt: D
 export const ageSessions = (conta: string, days: number) => owner`
   update session set "createdAt" = "createdAt" - make_interval(days => ${days}), "expiresAt" = "expiresAt" - make_interval(days => ${days})
   where "userId" = ${conta}`;
+
+/** Makes an invite as the owner, without a manager, and returns what goes in the link. */
+export async function makeToken(arena: Arena, pessoa: string, papel: ArenaRole = "aluno", term: { criado_em?: Date; expira_em?: Date } = {}): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await owner`insert into convites ${owner({ arena_id: arena.id, pessoa_id: pessoa, papel, token_hash: hashOf(token), canal: "entregue_pelo_gestor", ...term })}`;
+  return token;
+}

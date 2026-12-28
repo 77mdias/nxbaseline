@@ -23,7 +23,7 @@ const built = new Set(listRoutes(api).map(({ method, path }) => `${method} ${pat
 const writes = (Object.keys(accessRoutes) as AccessRoute[]).filter((route) => built.has(route) && !route.startsWith("GET"));
 
 describe("a write", () => {
-  it("covers the routes of access", () => expect(writes).toEqual(expect.arrayContaining(["POST /entrar", "POST /sair", "POST /senha/codigo", "POST /senha/nova", "POST /2fa", "POST /eu/email/codigo", "PUT /eu/email"])));
+  it("covers the routes of access", () => expect(writes).toEqual(expect.arrayContaining(["POST /entrar", "POST /sair", "POST /senha/codigo", "POST /senha/nova", "POST /2fa", "POST /eu/email/codigo", "PUT /eu/email", "POST /:arena/convites/:token/codigo", "POST /:arena/convites/:token", "POST /:arena/gestor/pessoas/:id/convite", "POST /:arena/gestor/pessoas/:id/senha-provisoria", "POST /:arena/gestor/equipe", "DELETE /:arena/gestor/equipe/:pessoa_id"])));
 
   it.each(writes)("%s is refused from another project of the same domain and without origin, cookie or not", async (route) => {
     const page = await signedIn(person.email);
@@ -70,6 +70,22 @@ describe("the log and the errors", () => {
       expect(written).not.toContain(secret);
     }
     expect(mailTo(person.email).length).toBeGreaterThan(0);
+  });
+
+  it("never have the token of an invite, even when the route breaks", async () => {
+    const lines = vi.spyOn(console, "log").mockImplementation(() => {});
+    const token = "um-token-que-ninguem-pode-ler-no-log";
+    const broken = { DB_AUTH: { connectionString: "postgres://ninguem:nada@127.0.0.1:1/nada" } } as Partial<typeof env>;
+    const params = { arena: arena.slug, token };
+    const answers = [
+      await browser().call("GET /:arena/convites/:token", { params, env: broken }),
+      await browser().call("POST /:arena/convites/:token/codigo", { params, env: broken, body: { email: person.email } }),
+      await browser().call("POST /:arena/convites/:token", { params, env: broken, body: {} }),
+    ];
+    expect(answers.map(({ status }) => status)).toEqual([500, 500, 500]);
+    const written = JSON.stringify([lines.mock.calls, answers.map(({ body }) => body)]);
+    expect(written).toContain("/:arena/convites/:token");
+    for (const secret of [token, arena.slug, person.email]) expect(written).not.toContain(secret);
   });
 
   it("answers from the address of the app only, with nothing kept by the browser", async () => {

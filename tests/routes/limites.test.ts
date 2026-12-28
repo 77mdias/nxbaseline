@@ -2,7 +2,8 @@ import crypto, { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refusals } from "@/contracts/acesso";
 import { makeArena, owner } from "../db/fixtures";
-import { browser } from "./client";
+import { keyedHash } from "@/server/auth/hash";
+import { browser, env } from "./client";
 import { type Arena, enter, makePerson, PASSWORD, type Person } from "./people";
 
 let arena: Arena;
@@ -77,7 +78,7 @@ describe("the limit of errors", () => {
   it("opens again after 15 minutes, and Cloudflare may close the door before", async () => {
     const page = browser();
     for (let time = 0; time < 5; time++) await enter(page, person.email, "errada");
-    await owner`update tentativas_login set janela_inicio = janela_inicio - interval '15 minutes'`;
+    await owner`update tentativas_login set janela_inicio = janela_inicio - interval '15 minutes' where chave_hash = ${keyedHash(env, ["entrar", person.email])}`;
     expect((await enter(page, person.email, PASSWORD)).status).toBe(200);
 
     const closed = { ENTRY_LIMIT_IP: { limit: async () => ({ success: false }) } };
