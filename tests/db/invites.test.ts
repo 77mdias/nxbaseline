@@ -234,16 +234,44 @@ describe("at the same time", () => {
         await connection`begin`;
         await connection`select from "user" where id = ${conta} for key share`;
       }
-      const link = { conta_id: conta, papel: "aluno" };
-      const first = one`insert into vinculos ${one({ ...link, arena_id: arena.id, pessoa_id: pessoa })}`.then(() => one`commit`);
-      const second = two`insert into vinculos ${two({ ...link, arena_id: other.id, pessoa_id: there })}`;
-      await expect(second).rejects.toMatchObject({ constraint_name: "vinculos_sem_email_uma_arena" });
-      await first;
+      const link = async (connection: typeof one, at: Arena, pessoa_id: string) => {
+        await connection`insert into vinculos ${connection({ arena_id: at.id, pessoa_id, conta_id: conta, papel: "aluno" })}`;
+        await connection`commit`;
+      };
+      // Either one may get there first.
+      const results = await Promise.allSettled([link(one, arena, pessoa), link(two, other, there)]);
+      expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+      expect(results).toContainEqual(
+        expect.objectContaining({ reason: expect.objectContaining({ constraint_name: "vinculos_sem_email_uma_arena" }) }),
+      );
     } finally {
       await Promise.all([one`rollback`, two`rollback`]);
       one.release();
       two.release();
     }
+  });
+});
+
+describe("the person of an invite", () => {
+  it("is still active: whoever was removed gets no access back", async () => {
+    const token = await makeInvite(arena, pessoa);
+    await owner`update pessoas set nome = 'Pessoa removida', telefone_contato = null, situacao = 'excluida' where id = ${pessoa}`;
+    expect(await view(arena, token)).toEqual([]);
+    expect(await acceptAs(arena, await makeAccount("com e-mail"), token)).toBeNull();
+    expect(await saved(arena, pessoa)).toEqual(NOTHING);
+  });
+
+  it("does not end up with two accounts when invites for two roles are accepted at once", async () => {
+    const [asStudent, asTeacher] = [await makeInvite(arena, pessoa, "aluno"), await makeInvite(arena, pessoa, "professor")];
+    const contexts: [object, object] = [
+      { arenaId: arena.id, contaId: await makeAccount("com e-mail") },
+      { arenaId: arena.id, contaId: await makeAccount("com e-mail") },
+    ];
+    expect(await overlap((tx) => accept(tx, asStudent), (tx) => accept(tx, asTeacher), contexts)).toEqual([
+      { status: "fulfilled", value: "aluno" },
+      { status: "fulfilled", value: null },
+    ]);
+    expect((await saved(arena, pessoa)).links).toHaveLength(1);
   });
 });
 

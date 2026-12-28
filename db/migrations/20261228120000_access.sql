@@ -397,8 +397,11 @@ begin
   if not found then
     return null;
   end if;
-  -- A person has one account in the arena: a second one would split their roles.
-  if exists (
+  -- A person has one account in the arena: a second one would split their roles. The lock queues whoever is
+  -- accepting another invite of the same person.
+  perform from public.pessoas p
+  where p.arena_id = convite.arena_id and p.id = convite.pessoa_id and p.situacao = 'ativa' for no key update;
+  if not found or exists (
     select from public.vinculos v
     where v.arena_id = convite.arena_id and v.pessoa_id = convite.pessoa_id and v.conta_id <> conta.id and v.situacao = 'ativo'
   ) then
