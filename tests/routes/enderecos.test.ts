@@ -1,6 +1,7 @@
 import crypto, { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refusals } from "@/contracts/acesso";
+import { readApi } from "@/lib/api";
 import { api } from "@/server/api";
 import { listRoutes } from "@/server/api/access";
 import type { Env } from "@/server/env";
@@ -10,6 +11,11 @@ import { codeFor, mailTo } from "./mail";
 import { appCode, type Arena, copyOf, enter, makeNexa, makePerson, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, sessionsOf, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
+
+// What a screen has around it in the Worker.
+const incoming = vi.hoisted(() => ({ headers: new Headers() }));
+vi.mock("next/headers", () => ({ headers: async () => incoming.headers }));
+vi.mock("cloudflare:workers", async () => ({ env: (await import("./client")).env }));
 
 /* A-09: the app and the panel of Nexa are one Worker at two addresses, and nothing of one is good at the other. */
 
@@ -73,7 +79,7 @@ describe("any other address", () => {
 
   it("still tells whether the Worker and the database are up", async () => {
     for (const path of ["/api/vivo", "/api/saude"]) {
-      expect((await api.request(`${strange[0]}${path}`, {}, { DB_APP: env.DB_APP })).status).toBe(200);
+      expect((await api.request(`${strange[0]}${path}`, {}, { DB_APP: env.DB_APP, DB_AUTH: env.DB_AUTH })).status).toBe(200);
       expect((await api.request(`${strange[0]}${path}`, { method: "POST", headers: { Origin: strange[0] ?? "" } }, env)).status).toBe(404);
     }
   });
@@ -118,6 +124,23 @@ describe("the same cookie, copied to the other address", () => {
     await owner`update "user" set admin_nexa = true where id = ${person.conta}`;
     expect((await page.call("GET /eu")).status).toBe(401);
     expect((await page.call("GET /:arena/gestor/equipe", { params: { arena: arena.slug } })).status).toBe(401);
+  });
+});
+
+async function read(host: string, page: Browser, path: `/api/${string}`): Promise<number> {
+  incoming.headers = new Headers({ Host: host, Cookie: [...page.jar].map(([name, value]) => `${name}=${value}`).join("; ") });
+  return (await readApi(path)).status;
+}
+
+describe("a screen that reads the API", () => {
+  it("does it at the address it was opened at, whatever the scheme of that one is", async () => {
+    const [app, { page: panel }] = [await signedIn(person.email), await nexaSignedIn(nexa)];
+    const [appHost, nexaHost] = [new URL(HOST).host, new URL(NEXA_HOST).host];
+    expect(await read(nexaHost, panel, "/api/v1/nexa/arenas")).toBe(200);
+    expect(await read(appHost, app, "/api/v1/eu")).toBe(200);
+    expect(await read(nexaHost, app, "/api/v1/nexa/arenas")).toBe(401);
+    expect(await read(appHost, panel, "/api/v1/nexa/arenas")).toBe(404);
+    expect(await read("outro.example", app, "/api/v1/eu")).toBe(404);
   });
 });
 

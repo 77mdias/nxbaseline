@@ -9,6 +9,8 @@ import type { Env } from "@/server/env";
  */
 export async function readApi(path: `/api/${string}`): Promise<Response> {
   const incoming = new Headers(await headers());
-  const url = new URL(path, `http://${incoming.get("host") ?? "localhost"}`);
-  return api.request(url, { headers: incoming }, env as Env);
+  const { APP_URL, NEXA_URL } = env as Env;
+  // The API answers only at these two, and the headers have the host without the scheme.
+  const address = [APP_URL, NEXA_URL].find((known) => URL.parse(known)?.host === incoming.get("host"));
+  return api.request(new URL(path, address ?? "http://localhost"), { headers: incoming }, env as Env);
 }
