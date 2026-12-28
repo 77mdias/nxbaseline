@@ -34,8 +34,9 @@
   "ratelimits": [{ "name": "ENTRY_LIMIT_IP", "namespace_id": "7720", "simple": { "limit": 30, "period": 60 } }],
   // A deploy fails while one of them is missing. In development they come from the process (compose.yaml).
   "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
-  // Named here only so that compose.yaml can fill it in. An environment does not inherit it, and must not have it.
-  "vars": { "MAILPIT_URL": "" },
+  // Development only: an environment does not inherit them. compose.yaml fills them in, and only what is named here.
+  // `MAILPIT_URL` must not exist in any environment.
+  "vars": { "APP_URL": "http://localhost:3000", "NEXA_URL": "http://nexa.localhost:3000", "MAILPIT_URL": "" },
   // 09:00 UTC = 06:00 in Brasília.
   "triggers": { "crons": ["0 9 * * *"] }
 }
