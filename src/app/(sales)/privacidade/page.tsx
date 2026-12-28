@@ -3,8 +3,8 @@ import { POLICY } from "@/components/sales/policy";
 import { shareable } from "@/components/sales/share";
 import { SideBar } from "@/components/sales/side-bar";
 
-/** The day this version of the text goes on air. */
-const EFFECTIVE_DATE = "28 de dezembro de 2026";
+/** Filled in on the day the page is published. Until then the publish command refuses this exact text. */
+const EFFECTIVE_DATE = "[data da publicação]";
 
 export const metadata = shareable(
   PRIVACY_PAGE,

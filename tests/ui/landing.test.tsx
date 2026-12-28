@@ -7,6 +7,7 @@ import HomePage from "@/app/(sales)/page";
 import PrivacyPage from "@/app/(sales)/privacidade/page";
 import { ContactForm } from "@/components/sales/contact-form";
 import { DrawStrokes } from "@/components/sales/draw-strokes";
+import { EMAIL } from "@/components/sales/links";
 import { PixDemo } from "@/components/sales/pix-demo";
 import { Score } from "@/components/sales/score";
 import { SectionNav } from "@/components/sales/section-nav";
@@ -63,17 +64,17 @@ it("without JavaScript, the landing shows the number and how the demonstration e
 
 it("says how to write to us only when the form cannot work", () => {
   const notice = /<noscript>(.*?)<\/noscript>/.exec(renderToString(<HomePage />))?.[1] ?? "";
-  expect(notice).toContain('href="mailto:jean.77mdiasdev@gmail.com"');
+  expect(notice).toContain(`href="mailto:${EMAIL}"`);
   expect(notice.replaceAll(/<[^>]*>/g, "")).toBe(
-    "Este formulário precisa do JavaScript ligado no navegador. Se preferir, escreva para jean.77mdiasdev@gmail.com.",
+    `Este formulário precisa do JavaScript ligado no navegador. Se preferir, escreva para ${EMAIL}.`,
   );
   const { container } = render(<ContactForm />);
   expect(container.textContent).toContain("Pedir contato");
   expect(container.textContent).not.toContain("precisa do JavaScript");
 });
 
-it("the policy says its version and since when it is valid", () => {
-  expect(renderToString(<PrivacyPage />)).toContain(">Versão landing-2026-12-v2, vigente desde 28 de dezembro de 2026.<");
+it("the policy says its version, and has the mark that stops the publishing until there is a date", () => {
+  expect(renderToString(<PrivacyPage />)).toContain(">Versão landing-2026-12-v2, vigente desde [data da publicação].<");
 });
 
 describe("the demonstration", () => {
