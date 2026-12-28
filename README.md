@@ -60,6 +60,8 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `tests/simulator` | API inventada para abrir as telas no navegador sem banco. Fica fora do build |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
 | `src/app/(sales)`, `src/components/sales` | Landing e `/privacidade`, iguais à prévia em `docs/previews`. A imagem de compartilhamento sai de `docs/previews/compartilhar.html` |
+| `src/app/termos`, `src/app/privacidade/sistema`, `src/components/legal` | Termos de Uso e Política de Privacidade de quem usa o app; `/privacidade` é só da landing. O texto é o aprovado, palavra por palavra: mudou, muda `VERSION` na página. Ao publicar, troque `VERSION` e `EFFECTIVE_DATE`, escritos inteiros, e tire o `PRIVATE`, que deixa a página fora dos buscadores |
+| `src/lib/support.ts` | O contato que as telas, os e-mails e os textos legais mostram |
 | `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
 | `src/contracts` | Contratos entre telas e API: `accessRoutes` tem pedido, resposta e erros de cada rota, e `acesso-exemplos.ts`, respostas inventadas para montar telas |
 | `db/migrations` | SQL do dbmate. É a fonte: `src/server/db/schema.ts` só espelha as colunas, e um teste compara os dois |
