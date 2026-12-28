@@ -5,6 +5,7 @@ import type { ErrorBody, ErrorCode } from "@/contracts/error";
 import { log } from "@/server/log";
 import { readApi } from "./api";
 import { signInAgainPath } from "./entry";
+import type { NexaArena } from "./nexa";
 
 /** Already logged. `screen` turns this into the error page. */
 export class ApiFailed extends Error {}
@@ -82,4 +83,27 @@ export async function findEntrance(name: string, roles: readonly ArenaRole[]): P
  */
 export async function enter(arena: string, roles: readonly ArenaRole[], page: string): Promise<Entrance> {
   return (await findEntrance(arena, roles)) ?? redirect(signInAgainPath(arena, `/${arena}/${page}`));
+}
+
+/**
+ * Every arena, the newest first, or null without a session. It is the only read the panel of Nexa has, so it is also how
+ * its pages ask who is coming in, and where: the pages open at both addresses, but in the app the API has no such route,
+ * and the page is like any other that does not exist.
+ */
+export const readNexa = cache(async (): Promise<NexaArena[] | null> => {
+  const { answer, code } = await read("GET /nexa/arenas", "nexa/arenas", ["sem_sessao", "nao_encontrado"]);
+  if (code === "nao_encontrado") notFound();
+  return answer?.arenas ?? null;
+});
+
+/** For the title of a page of the panel: in the app, where the page is a 404, it must not say that there is one. */
+export const nexaTitle = (title: string) => () =>
+  readNexa().then(
+    () => ({ title: `${title} · Nexa` }),
+    () => ({}),
+  );
+
+/** What `enter` is for the pages of an arena, for the ones of `/nexa`. The same test looks for it. */
+export async function enterNexa(page: string): Promise<NexaArena[]> {
+  return (await readNexa()) ?? redirect(signInAgainPath("nexa/entrar", `/nexa/${page}`));
 }

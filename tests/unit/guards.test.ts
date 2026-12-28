@@ -95,6 +95,26 @@ it("every page of a panel starts by checking who is coming in", () => {
   expect(pages.filter((file) => !first.test(readFileSync(`src/app/[arena]/${file}`, "utf8")))).toEqual([]);
 });
 
+it("every page of the panel of Nexa does too, and the sign-in asks the API which address this is", () => {
+  const pages = filesIn("src/app/nexa", /(?:^|\/)page\.tsx$/);
+  expect(pages.toSorted()).toEqual(expect.arrayContaining(["arenas/[id]/page.tsx", "arenas/page.tsx", "contas/page.tsx", "entrar/page.tsx", "page.tsx"]));
+  const first = /export default panel\(async function \w+\([^)]*\) \{\n\s*(?:const [^=]+= )?await enterNexa\(/;
+  const entrance = /export default screen\(async function \w+\([^)]*\) \{\n(?:\s*\/\/.*\n)?\s*const \w+ = await readNexa\(\);/;
+  const wrong = pages.filter((file) => !(file === "entrar/page.tsx" ? entrance : first).test(readFileSync(`src/app/nexa/${file}`, "utf8")));
+  expect(wrong).toEqual([]);
+  // A fixed title would say, in the 404 of the app, that there is a panel.
+  expect(pages.filter((file) => /export const metadata/.test(readFileSync(`src/app/nexa/${file}`, "utf8")))).toEqual([]);
+});
+
+it("only the sign-in of Nexa has what draws the QR", () => {
+  const files = ["src/app", "src/components", "src/lib"].flatMap((dir) => filesIn(dir, /\.[jt]sx?$/).map((file) => `${dir}/${file}`));
+  const importing = (name: string) => files.filter((file) => new RegExp(`from "[^"]*${name}"`).test(readFileSync(file, "utf8")));
+  expect(importing("uqr")).toEqual(["src/components/nexa/qr-code.tsx"]);
+  expect(importing("/qr-code")).toEqual(["src/components/nexa/second-factor.tsx"]);
+  expect(importing("/second-factor")).toEqual(["src/components/nexa/sign-in.tsx"]);
+  expect(importing("nexa/sign-in")).toEqual(["src/app/nexa/entrar/page.tsx"]);
+});
+
 describe("a destructive migration needs approval", () => {
   it("holds for db/migrations", () => expect(unapprovedMigrations()).toEqual([]));
 
