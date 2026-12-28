@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { type AccessAnswer, inviteAnswer, managerInviteAnswer, PASSWORD_RULE, refusals } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
 import { NOTICES, panelPath, ROLE_NAMES } from "@/lib/entry";
-import { type Refusal, sendAccess } from "@/lib/send-access";
+import { orWait, type Refusal, sendAccess } from "@/lib/send-access";
 import { Button } from "../ui/button";
 import { CheckField, RadioField, TextField } from "../ui/field";
 import { Icon } from "../ui/icon";
@@ -37,6 +37,13 @@ const Adult = ({ error }: { error?: string }) => (
   <CheckField error={error} label="Tenho 18 anos ou mais" name="maior_de_18" required />
 );
 
+/** In another tab, so that nothing typed is lost, and without the address of the invite, which has its token. */
+const LegalLink = ({ href, children }: { href: string; children: string }) => (
+  <a aria-label={`${children} (abre em outra aba)`} className="font-bold text-brand underline" href={href} rel="noopener noreferrer" target="_blank">
+    {children}
+  </a>
+);
+
 /** The person is in: the arena opens straight away and says so. */
 const openArena = ({ vinculo }: AccessAnswer<"POST /:arena/convites/:token">) =>
   location.assign(`${panelPath(vinculo)}?aviso=entrou`);
@@ -60,7 +67,7 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
     return wrong.length > 0 ? Object.fromEntries(wrong) : undefined;
   }
 
-  const requestCode = async (address: string) => (await sendAccess("POST /:arena/convites/:token/codigo", { email: address }, names)).refusal;
+  const requestCode = async (address: string) => orWait((await sendAccess("POST /:arena/convites/:token/codigo", { email: address }, names)).refusal);
 
   async function send(fields: Fields): Promise<Refusal | "leaving" | undefined> {
     if (!last) {
@@ -83,7 +90,7 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
       if (refusal.campos?.senha) setPasswordRefused(true);
       if (refusal.campos?.email) setStep("how");
     });
-    return refusal;
+    return orWait(refusal);
   }
 
   return (
@@ -156,9 +163,7 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
                 label={
                   <>
                     Li e aceito os{" "}
-                    <a className="font-bold text-brand underline" href="/termos" rel="noreferrer" target="_blank">
-                      Termos de Uso
-                    </a>
+                    <LegalLink href="/termos">Termos de Uso</LegalLink>
                     .
                   </>
                 }
@@ -166,11 +171,7 @@ function NewAccount({ invite, token, onGone, onHaveAccount }: StepProps & { onHa
                 required
               />
               <p className="text-base">
-                A{" "}
-                <a className="font-bold text-brand underline" href="/privacidade" rel="noreferrer" target="_blank">
-                  Política de Privacidade
-                </a>{" "}
-                explica quais dados usamos e por quê.
+                A <LegalLink href="/privacidade/sistema">Política de Privacidade</LegalLink> explica quais dados usamos e por quê.
               </p>
             </div>
           </>
@@ -200,7 +201,7 @@ function LinkAccount({ invite, token, account, here, onGone, onSessionEnded }: L
     else if (refusal.codigo === "link_invalido") onGone();
     // Without a session, the route misses the e-mail.
     else if (refusal.codigo === "sem_sessao" || refusal.codigo === "validacao") onSessionEnded();
-    return refusal;
+    return orWait(refusal);
   }
 
   async function accept() {
@@ -261,7 +262,7 @@ function LinkAccount({ invite, token, account, here, onGone, onSessionEnded }: L
           }
           if (refusal.codigo === "link_invalido") return void onGone();
           if (refusal.codigo === "sem_sessao") return void onSessionEnded();
-          return refusal;
+          return orWait(refusal);
         }}
         submit="Confirmar e entrar"
       >

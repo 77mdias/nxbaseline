@@ -42,9 +42,11 @@ const title = (name: string) => screen.findByRole("heading", { name });
 const focused = () => document.activeElement;
 
 const ARENA = { slug: "arena-exemplo", nome: "Arena Exemplo" };
+const WAIT = "Muitas tentativas. Espere 15 minutos e tente de novo.";
 const ENTRAR = examples["POST /entrar"];
 const NOVA = examples["POST /senha/nova"];
 const CONVITE = examples["POST /:arena/convites/:token"];
+const CONVITE_CODIGO = examples["POST /:arena/convites/:token/codigo"];
 const views = examples["GET /:arena/convites/:token"].respostas;
 const CODE = "/api/v1/arena-exemplo/convites/o-token/codigo";
 const ACCEPT = "/api/v1/arena-exemplo/convites/o-token";
@@ -256,7 +258,6 @@ describe("choosing the access", () => {
 
 describe("recovering the password", () => {
   const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
-  const WAIT = "Muitas tentativas. Espere 15 minutos e tente de novo.";
 
   it("says the same for any address, and moves the focus to the next title", async () => {
     await askForCode();
@@ -418,6 +419,35 @@ describe("an invite", () => {
     expect(open).toHaveBeenCalledExactlyOnceWith("/arena-exemplo/eu/aulas?aviso=entrou");
   });
 
+  it("opens the terms and the policy of the app in another tab, and says so", async () => {
+    show(views.so_email);
+    await typeEmail();
+    const links = screen.getAllByRole("link").map((link) => [link.getAttribute("aria-label"), link.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Termos de Uso (abre em outra aba)", "/termos"],
+      ["Política de Privacidade (abre em outra aba)", "/privacidade/sistema"],
+    ]);
+    // The address here has the token of the invite.
+    for (const link of screen.getAllByRole("link")) expect([link.getAttribute("target"), link.getAttribute("rel")]).toEqual(["_blank", "noopener noreferrer"]);
+  });
+
+  it("after too many attempts says to wait, and not to recover a password that does not exist yet", async () => {
+    show(views.so_email);
+    await press("Criar minha conta");
+    await user.type(field("Seu e-mail"), "maria@exemplo.example");
+    await user.type(field("Senha"), "uma senha boa");
+    refuse({ erro: refusals.tentativas });
+    await press("Continuar");
+    expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
+    answer(CONVITE_CODIGO.respostas.sempre);
+    await press("Continuar");
+    await user.type(await screen.findByLabelText("Código de 6 números"), "123456");
+    await user.click(screen.getByRole("checkbox"));
+    refuse({ erro: refusals.tentativas });
+    await press("Criar minha conta");
+    expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
+  });
+
   it("changes the e-mail without losing the password or what was accepted", async () => {
     show(views.gestor);
     await typeEmail("uma senha bem boa");
@@ -528,6 +558,20 @@ describe("an invite", () => {
       await press("Confirmar e entrar");
       expect(sent()).toEqual({ address: ACCEPT, body: { como: "conta", codigo: "123456", senha: "uma senha nova" } });
       expect(open).toHaveBeenCalledExactlyOnceWith("/arena-exemplo/eu/aulas?aviso=entrou");
+    });
+
+    it("after too many attempts says to wait, before and after the code", async () => {
+      show(views.com_telefone, "maria@exemplo.example");
+      refuse({ erro: refusals.tentativas });
+      await press("Aceitar");
+      expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
+      answer(CONVITE_CODIGO.respostas.sempre);
+      await press("Aceitar");
+      await user.type(await screen.findByLabelText("Código enviado para m•••a@exemplo.example"), "123456");
+      await user.type(field("Senha nova"), "uma senha nova");
+      refuse({ erro: refusals.tentativas });
+      await press("Confirmar e entrar");
+      expect((await screen.findByRole("alert")).textContent).toBe(WAIT);
     });
 
     it("asks a manager for the 18 years too", async () => {
