@@ -123,7 +123,7 @@ Em *Actions* → *deploy* → *Run workflow*, na `main`, escolha o ambiente. **E
 
 A ordem é banco antes do código, e para no primeiro erro:
 
-1. Recusa Hyperdrive pendente, `APP_URL` ou `NEXA_URL` que não seja `https://` com um endereço de `routes`, migration destrutiva sem aprovação e segredo que falta no Worker. Em produção, recusa também um build com `[contato a confirmar]` ou com os Termos de Uso em rascunho; em homologação, só avisa.
+1. Recusa Hyperdrive pendente, `APP_URL` ou `NEXA_URL` que não seja `https://` com um endereço de `routes`, migration destrutiva sem aprovação e segredo que falta no Worker. Em produção, recusa também um build com `[contato a confirmar]`, com `[data da publicação]`, com os Termos de Uso em rascunho ou com uma versão que termine em `-rascunho`; em homologação, só avisa.
 2. Aplica as migrations. Se uma falha, o Worker não é tocado.
 3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, `nx_nexa` com login, dono sem `BYPASSRLS`.
 4. Publica e espera `/api/saude` responder 200 três vezes seguidas em cada endereço. A versão anterior ainda responde por até um minuto, então a pergunta leva o id da nova no cabeçalho `X-Versao`: outra versão responde 503, sem dizer qual é.

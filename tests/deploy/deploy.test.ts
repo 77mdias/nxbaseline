@@ -199,7 +199,9 @@ describe("the code stays as it was", () => {
 
   const production = { ...config, targetEnvironment: "producao" };
 
-  // A-63 and A-71.
+  const DRAFT_VERSION = 'a versão que termina em "-rascunho" pela definitiva';
+  const NO_DATE = '"[data da publicação]" pela data em que o texto passa a valer';
+  // A-63, A-71 and A-84.
   it.each([
     ["the contact, on the server", "server/ssr/entrar.js", 'const contato="[contato a confirmar]"', '"[contato a confirmar]" pelo contato de verdade'],
     ["the contact, in the browser", "client/_next/static/entrar.js", "children:`[contato a confirmar]`", '"[contato a confirmar]" pelo contato de verdade'],
@@ -207,6 +209,11 @@ describe("the code stays as it was", () => {
     ["another version of them", "server/index.js", "aceitar(`rascunho 2027`)", "os Termos de Uso em rascunho pelos definitivos"],
     ["the page of the terms", "client/_next/static/termos.js", 'children:"Isto é um rascunho. O texto', "os Termos de Uso em rascunho pelos definitivos"],
     ["the page, with the letters escaped", "client/_next/static/termos.js", String.raw`"Isto \xE9 um rascunho."`, "os Termos de Uso em rascunho pelos definitivos"],
+    ["a version that ends as one", "server/index.js", 'const versao="exemplo-2027-01-v3-rascunho"', DRAFT_VERSION],
+    ["that version in the middle of a sentence", "client/_next/static/exemplo.js", "children:`Versão exemplo-2027-01-v3-rascunho, vigente desde`", DRAFT_VERSION],
+    ["the date", "server/ssr/exemplo.js", 'children:["Vigente desde ","[data da publicação]"]', NO_DATE],
+    ["the date, with the letters escaped", "client/_next/static/exemplo.js", String.raw`"[data da publica\xE7\xE3o]"`, NO_DATE],
+    ["the date, escaped the other way", "server/index.js", String.raw`"[data da publica\u00E7\u00E3o]"`, NO_DATE],
   ])("when the build for production still has a draft: %s", async (_case, file, content, missing) => {
     const build = withBuild({ "server/index.js": "export {}", [file]: content });
     const before = await applied(empty).catch(() => "none");

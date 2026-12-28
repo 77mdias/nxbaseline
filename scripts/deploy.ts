@@ -32,6 +32,9 @@ const DRAFTS: [mark: RegExp, change: string][] = [
   [/\[contato a confirmar\]/, '"[contato a confirmar]" pelo contato de verdade'],
   // The version each person accepts, and the page that shows the text.
   [/["'`]rascunho|Isto (?:é|\\xe9|\\u00e9) um rascunho/i, "os Termos de Uso em rascunho pelos definitivos"],
+  // Also in the middle of a sentence, where the page says which version it is.
+  [/-rascunho\b/i, 'a versão que termina em "-rascunho" pela definitiva'],
+  [/\[data da publica(?:çã|\\xe7\\xe3|\\u00e7\\u00e3)o\]/i, '"[data da publicação]" pela data em que o texto passa a valer'],
 ];
 const SECONDS_BETWEEN_CHECKS = 5;
 /** One good answer may come from the only place that has the new version so far. */
