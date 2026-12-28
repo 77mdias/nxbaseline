@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ATTEMPTS_WINDOW_MINUTES, type Link, newPasswordRequest, PASSWORD_RULE, recoveryRequest } from "@/contracts/acesso";
+import { newPasswordRequest, PASSWORD_MIN, PASSWORD_RULE, type PasswordProfile, recoveryRequest, type SignInAnswer } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
-import { type Refusal, sendAccess } from "@/lib/send-access";
+import { orWait, sendAccess } from "@/lib/send-access";
 import { Button } from "../ui/button";
 import { TextField } from "../ui/field";
 import { CodeField, ResendCode } from "./code";
@@ -16,31 +16,27 @@ import { SUPPORT_CONTACT } from "./support";
 /** The same with or without an account behind the address. */
 const SENT = "Se este e-mail tiver conta, o código chega em alguns minutos.";
 
-/** The text of the contract ends with "ou recupere a senha", which is what the person is doing here. */
-const here = (refusal?: Refusal): Refusal | undefined =>
-  refusal?.codigo === "muitas_tentativas"
-    ? { ...refusal, mensagem: `Muitas tentativas. Espere ${ATTEMPTS_WINDOW_MINUTES} minutos e tente de novo.` }
-    : refusal;
-
-const requestCode = async (email: string) => here((await sendAccess("POST /senha/codigo", { email })).refusal);
+const requestCode = async (email: string) => orWait((await sendAccess("POST /senha/codigo", { email })).refusal);
 
 type RecoverProps = {
   /** Where the sign-in is. */
   signIn: string;
-  /** After the password changes, with what the account opens. */
-  onDone: (links: Link[]) => void;
+  /** After the password changes, with what comes next. */
+  onDone: (answer: SignInAnswer) => void;
+  /** `nexa` only at its panel. In the app nobody knows yet who manages an arena: the server says it. */
+  profile?: Extract<PasswordProfile, "pessoa" | "nexa">;
 };
 
-export function Recover({ signIn, onDone }: RecoverProps) {
+export function Recover({ signIn, onDone, profile = "pessoa" }: RecoverProps) {
   const [email, setEmail] = useState<string>();
-  const [links, setLinks] = useState<Link[]>();
+  const [done, setDone] = useState<SignInAnswer>();
 
-  if (links) {
+  if (done) {
     return (
       <EntryFrame title="Pronto.">
         <p className="ds-text-lede">Senha trocada. Os outros aparelhos saíram da conta.</p>
         <div>
-          <Button onClick={() => onDone(links)}>Continuar</Button>
+          <Button onClick={() => onDone(done)}>Continuar</Button>
         </div>
       </EntryFrame>
     );
@@ -66,14 +62,16 @@ export function Recover({ signIn, onDone }: RecoverProps) {
             <TextField autoComplete="email" error={errors.email} inputMode="email" label="E-mail" name="email" required type="email" />
           )}
         </EntryForm>
-        <div className="grid gap-3 border-t-2 border-border pt-5 text-text-soft">
-          <p>
-            Entra só com telefone? Peça uma senha provisória na recepção da arena. Tem menos de 18? Peça ao seu responsável.
-          </p>
-          <p>
-            {`Não abre mais este e-mail? Fale com a NxBaseline em ${SUPPORT_CONTACT}. Conferimos quem você é e trocamos só o e-mail; a senha é sempre você quem cria.`}
-          </p>
-        </div>
+        {profile === "pessoa" && (
+          <div className="grid gap-3 border-t-2 border-border pt-5 text-text-soft">
+            <p>
+              Entra só com telefone? Peça uma senha provisória na recepção da arena. Tem menos de 18? Peça ao seu responsável.
+            </p>
+            <p>
+              {`Não abre mais este e-mail? Fale com a NxBaseline em ${SUPPORT_CONTACT}. Conferimos quem você é e trocamos só o e-mail; a senha é sempre você quem cria.`}
+            </p>
+          </div>
+        )}
       </EntryFrame>
     );
   }
@@ -84,13 +82,17 @@ export function Recover({ signIn, onDone }: RecoverProps) {
       <p>{SENT}</p>
       <EntryForm
         actions={<ResendCode send={() => requestCode(email)} sent={SENT} />}
-        check={(fields) => read(fields).campos}
+        check={(fields) => {
+          const { campos } = read(fields);
+          // The contract checks the shortest of the rules here, and would show that one.
+          return String(fields.senha).length < PASSWORD_MIN[profile] ? { ...campos, senha: PASSWORD_RULE[profile] } : campos;
+        }}
         key="code"
         offline="Não salvou. Confira a internet e toque em Salvar de novo."
         send={async (fields) => {
           const { answer, refusal } = await sendAccess("POST /senha/nova", read(fields).pedido);
-          if (answer) setLinks(answer.passo === "pronto" ? answer.vinculos : []);
-          return here(refusal);
+          if (answer) setDone(answer);
+          return orWait(refusal);
         }}
         sending="Salvando"
         submit="Salvar"
@@ -100,7 +102,7 @@ export function Recover({ signIn, onDone }: RecoverProps) {
             {/* For the password manager to know whose password this is. */}
             <input autoComplete="username" className="hidden" defaultValue={email} name="email" readOnly type="email" />
             <CodeField error={errors.codigo} />
-            <NewPasswordField error={errors.senha} rule={PASSWORD_RULE.pessoa} />
+            <NewPasswordField error={errors.senha} rule={PASSWORD_RULE[profile]} />
           </>
         )}
       </EntryForm>

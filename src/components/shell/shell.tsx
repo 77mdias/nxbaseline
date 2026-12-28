@@ -14,10 +14,10 @@ type ShellProps = {
   children: ReactNode;
 };
 
-/** Around every screen of a panel. Managers and teachers have a side bar in a computer; the others, a bar at the top. */
-export function Shell({ entrance: { arena, roles }, panel, menu, children }: ShellProps) {
-  const side = panel !== "eu";
-  const items = menu.filter((item) => !item.roles || item.roles.some((role) => roles.includes(role)));
+type FrameProps = { side: boolean; head: ReactNode; tabs: ReactNode; children: ReactNode };
+
+/** What every panel has around its screens: a side bar in a computer, or a bar at the top, and `tabs` at the bottom of a phone. */
+export function PanelFrame({ side, head, tabs, children }: FrameProps) {
   return (
     <div className={`min-h-dvh ${side ? "lg:grid lg:grid-cols-[var(--layout-side-app)_minmax(0,1fr)]" : ""}`} data-theme="auto">
       <header
@@ -28,6 +28,28 @@ export function Shell({ entrance: { arena, roles }, panel, menu, children }: She
         }
       >
         <div className={`flex min-h-14 items-center justify-between gap-3 pl-4 pr-2 ${side ? "lg:mb-6 lg:px-3 lg:pr-0" : "lg:contents"}`}>
+          {head}
+        </div>
+        {tabs}
+      </header>
+      <div className="min-w-0">
+        <OfflineNotice />
+        <main className={`px-(--layout-edge) pt-8 pb-28 lg:pt-12 ${side ? "" : "lg:mx-auto lg:max-w-[calc(720px+2*var(--layout-edge))]"}`}>
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** Around every screen of a panel of an arena. Managers and teachers have the side bar. */
+export function Shell({ entrance: { arena, roles }, panel, menu, children }: ShellProps) {
+  const side = panel !== "eu";
+  const items = menu.filter((item) => !item.roles || item.roles.some((role) => roles.includes(role)));
+  return (
+    <PanelFrame
+      head={
+        <>
           <p className="ds-text-h-card wrap-anywhere">{arena.nome}</p>
           <a
             aria-label="Minha conta"
@@ -36,17 +58,14 @@ export function Shell({ entrance: { arena, roles }, panel, menu, children }: She
           >
             <Icon className="size-6" name="person" />
           </a>
-        </div>
-        <Tabs base={`/${arena.slug}/${panel}`} items={items} side={side} />
-      </header>
-      <div className="min-w-0">
-        <OfflineNotice />
-        <main className={`px-(--layout-edge) pt-8 pb-28 lg:pt-12 ${side ? "" : "lg:mx-auto lg:max-w-[calc(720px+2*var(--layout-edge))]"}`}>
-          <Welcome arena={arena.nome} />
-          {children}
-        </main>
-      </div>
-    </div>
+        </>
+      }
+      side={side}
+      tabs={<Tabs base={`/${arena.slug}/${panel}`} items={items} side={side} />}
+    >
+      <Welcome arena={arena.nome} />
+      {children}
+    </PanelFrame>
   );
 }
 

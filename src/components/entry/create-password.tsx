@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { newPasswordRequest, PASSWORD_RULE } from "@/contracts/acesso";
 import { checkBody } from "@/contracts/fields";
+import { day } from "@/lib/day";
 import { signInAgainPath, startPath } from "@/lib/entry";
 import { sendAccess } from "@/lib/send-access";
 import { ButtonLink } from "../ui/button";
@@ -10,10 +11,6 @@ import { EntryForm } from "./entry-form";
 import { EntryFrame } from "./entry-frame";
 import { NewPasswordField } from "./new-password-field";
 import { SignOut } from "./sign-out";
-
-/** "12 de março", as in the arena, whatever the clock of the device says. */
-const day = (moment: string) =>
-  new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date(moment));
 
 /** The only screen a temporary password opens. */
 export function CreatePassword({ arena }: { arena: string }) {

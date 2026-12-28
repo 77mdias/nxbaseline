@@ -2,8 +2,10 @@
 
 import { type ChangeEvent, type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { NOTICES } from "@/lib/entry";
 import type { Refusal } from "@/lib/send-access";
 import { useHydrated } from "../use-hydrated";
+import { useOffline } from "../use-offline";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 
@@ -19,6 +21,12 @@ type EntryFormProps = {
   sending?: string;
   /** Shown when the request did not get out. */
   offline: string;
+  /** Asked after the fields are right and before anything goes out. */
+  confirm?: (fields: Fields) => Promise<boolean>;
+  /** In a panel, which says when there is no internet: why the button is then off. */
+  waiting?: string;
+  /** Where to sign in, in another tab, when the session ended: opening it here would lose what was typed. */
+  signIn?: string;
   children: (errors: Errors) => ReactNode;
   /** Other actions, beside the main one. */
   actions?: ReactNode;
@@ -33,12 +41,14 @@ function read(form: HTMLFormElement): Fields {
   };
 }
 
-export function EntryForm({ check, send, submit, sending, offline, children, actions }: EntryFormProps) {
+export function EntryForm({ check, send, submit, sending, offline, confirm, waiting, signIn, children, actions }: EntryFormProps) {
   // Off until the script runs. A native submit would reach nothing, and `post` keeps the password out of the address.
   const ready = useHydrated();
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<string>();
+  const [ended, setEnded] = useState(false);
+  const held = useOffline() && waiting;
   const form = useRef<HTMLFormElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -56,6 +66,10 @@ export function EntryForm({ check, send, submit, sending, offline, children, act
       setBusy(false);
       setErrors(campos ?? {});
       if (!campos || !find()) setProblem(codigo === "sem_conexao" ? offline : mensagem);
+      if (signIn && codigo === "sem_sessao") {
+        setProblem(NOTICES.sessao);
+        setEnded(true);
+      }
     });
     // Looked up again: the refusal of a field may have just brought it back to the screen.
     ((find() as HTMLElement | undefined) ?? button.current)?.focus();
@@ -66,10 +80,12 @@ export function EntryForm({ check, send, submit, sending, offline, children, act
     if (busy) return;
     const fields = read(event.currentTarget);
     setProblem(undefined);
+    setEnded(false);
     const campos = check(fields);
     if (campos) return show({ campos, mensagem: "" });
 
     setErrors({});
+    if (confirm && !(await confirm(fields))) return button.current?.focus();
     setBusy(true);
     const outcome = await send(fields);
     if (outcome === "leaving") return;
@@ -91,18 +107,29 @@ export function EntryForm({ check, send, submit, sending, offline, children, act
       {problem && (
         <p className="flex gap-2 rounded-btn bg-late-pale px-4 py-3.5 font-bold text-late" role="alert">
           <Icon className="mt-0.5 size-5" name="alert" />
-          {problem}
+          <span>
+            {problem}
+            {ended && (
+              <>
+                {" "}
+                <a className="underline" href={signIn} rel="noreferrer" target="_blank">
+                  Entrar em outra aba
+                </a>
+              </>
+            )}
+          </span>
         </p>
       )}
       <noscript>
         <p>Esta tela precisa do JavaScript ligado no navegador.</p>
       </noscript>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 max-sm:flex-col max-sm:items-stretch">
-        <Button disabled={!ready} ref={button} sending={busy} sendingLabel={sending} type="submit">
+        <Button disabled={!ready || Boolean(held)} ref={button} sending={busy} sendingLabel={sending} type="submit">
           {submit}
         </Button>
         {actions}
       </div>
+      {held && <p className="text-base">{held}</p>}
     </form>
   );
 }

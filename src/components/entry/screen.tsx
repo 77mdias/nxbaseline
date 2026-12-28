@@ -9,9 +9,9 @@ import { ServerFailed } from "./server-failed";
  * API alone does not log every answer a screen has no use for.
  */
 export const screen =
-  <Props,>(page: (props: Props) => Promise<ReactNode>) =>
+  <Props,>(page: (props: Props) => Promise<ReactNode>, start?: string) =>
   (props: Props): Promise<ReactNode> =>
     page(props).catch((error: unknown) => {
-      if (error instanceof ApiFailed) return <ServerFailed />;
+      if (error instanceof ApiFailed) return <ServerFailed start={start} />;
       throw error;
     });

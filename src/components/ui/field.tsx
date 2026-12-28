@@ -28,7 +28,7 @@ export function useMessages({ help, error }: Pick<FieldProps, "help" | "error">)
           </p>
         )}
         {help && (
-          <p className="mt-1.5 text-base leading-[1.4]" id={helpId}>
+          <p className="mt-1.5 text-base leading-[1.4] wrap-anywhere" id={helpId}>
             {help}
           </p>
         )}

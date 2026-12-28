@@ -1,4 +1,4 @@
-import type { AccessAnswer, AccessRoute } from "@/contracts/acesso";
+import { type AccessAnswer, type AccessRoute, ATTEMPTS_WINDOW_MINUTES } from "@/contracts/acesso";
 import type { ErrorBody, ErrorCode } from "@/contracts/error";
 
 type WriteRoute = Exclude<AccessRoute, `GET ${string}`>;
@@ -6,6 +6,12 @@ export type Refusal = Omit<ErrorBody["erro"], "codigo"> & { codigo: ErrorCode | 
 export type Reply<R extends WriteRoute> = { answer: AccessAnswer<R>; refusal?: undefined } | { answer?: undefined; refusal: Refusal };
 
 const FAILED: Refusal = { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." };
+
+/** The text of the contract ends with "ou recupere a senha", which only helps who is typing their own password. */
+export const orWait = <R extends Refusal | undefined>(refusal: R): R =>
+  refusal?.codigo === "muitas_tentativas"
+    ? { ...refusal, mensagem: `Muitas tentativas. Espere ${ATTEMPTS_WINDOW_MINUTES} minutos e tente de novo.` }
+    : refusal;
 
 /** A write of the access contract, from the browser. Never throws. `names` fills in the `:names` of the route. */
 export async function sendAccess<R extends WriteRoute>(
