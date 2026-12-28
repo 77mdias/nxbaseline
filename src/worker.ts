@@ -23,7 +23,7 @@ export default {
     const redirect = httpsRedirect(url);
     if (redirect) return redirect;
 
-    const csp = contentSecurityPolicy(createNonce(), import.meta.env.DEV);
+    const csp = contentSecurityPolicy([`'nonce-${createNonce()}'`], import.meta.env.DEV);
     const response = url.pathname.startsWith("/api/")
       ? await api.fetch(request, env, ctx)
       : await renderPage(request, csp, env, ctx);
