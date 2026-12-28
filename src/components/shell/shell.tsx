@@ -63,6 +63,8 @@ export function Shell({ entrance: { arena, roles }, panel, menu, children }: She
       side={side}
       tabs={<Tabs base={`/${arena.slug}/${panel}`} items={items} side={side} />}
     >
+      {/* Only here, and so never at the sign-in: with it, a browser may offer to install the app by itself. React puts it in the head. */}
+      <link href={`/${arena.slug}/manifest.webmanifest`} rel="manifest" />
       <Welcome arena={arena.nome} />
       {children}
     </PanelFrame>

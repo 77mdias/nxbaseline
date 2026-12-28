@@ -1,3 +1,4 @@
+import { panelViewport } from "@/components/app-head";
 import { TextLink } from "@/components/entry/link";
 import { screen } from "@/components/entry/screen";
 import { SignOut } from "@/components/entry/sign-out";
@@ -9,6 +10,7 @@ import { menu as memberMenu } from "../eu/menu";
 import { menu as managerMenu } from "../gestor/menu";
 import { menu as teacherMenu } from "../professor/menu";
 
+export const viewport = panelViewport;
 export const metadata = { title: "Minha conta · NxBaseline" };
 
 const MENUS = { gestor: managerMenu, professor: teacherMenu, eu: memberMenu };
