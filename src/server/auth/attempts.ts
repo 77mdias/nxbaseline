@@ -91,13 +91,15 @@ export async function guarded<T>(
   // shortcut: an IPv6 customer owns many addresses and each one counts apart; count the /64 if that is ever abused.
   const counters = [{ ...target, max: PER_TARGET }, { parts: ["erro_ip", ip], max: PER_ADDRESS }];
   await count(db, env, counters);
+  let wrong = false;
   try {
-    const result = await run();
-    await giveBack(db, env, counters);
-    return result;
+    return await run();
   } catch (error) {
-    if (!(error instanceof Refusal && WRONG_GUESSES.has(error.erro))) await giveBack(db, env, counters).catch(() => {});
+    wrong = error instanceof Refusal && WRONG_GUESSES.has(error.erro);
     throw error;
+  } finally {
+    // What `run` did is already saved: if this fails, one try stays counted, and the answer is still the right one.
+    if (!wrong) await giveBack(db, env, counters).catch(() => {});
   }
 }
 
