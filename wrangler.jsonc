@@ -28,6 +28,14 @@
       { "queue": "nx-tarefas", "max_batch_timeout": 5, "max_retries": 5, "dead_letter_queue": "nx-tarefas-falhas" }
     ]
   },
+  // No `destination_address`: the app writes to the people of each arena (`sendEmailTo`).
+  "send_email": [{ "name": "EMAIL" }],
+  // Requests with the same `namespace_id` share a count, even in another Worker: 7711 and 7712 are of the landing.
+  "ratelimits": [{ "name": "ENTRY_LIMIT_IP", "namespace_id": "7720", "simple": { "limit": 30, "period": 60 } }],
+  // A deploy fails while one of them is missing. In development they come from the process (compose.yaml).
+  "secrets": { "required": ["BETTER_AUTH_SECRET", "CHAVE_HASH_V1"] },
+  // Named here only so that compose.yaml can fill it in. An environment does not inherit it, and must not have it.
+  "vars": { "MAILPIT_URL": "" },
   // 09:00 UTC = 06:00 in Brasília.
   "triggers": { "crons": ["0 9 * * *"] }
 }
