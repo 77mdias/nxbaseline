@@ -61,3 +61,9 @@
 @utility on-late {
   --border-focus: var(--focus-on-late);
 }
+
+/* A light card inside one of the areas above. */
+@utility on-light {
+  --border-focus: 3px solid var(--color-focus);
+  --error-text: var(--color-late);
+}

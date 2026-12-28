@@ -59,13 +59,15 @@ describe("fields", () => {
   });
 
   it("the options are native radios of one group, all within reach of the keyboard", () => {
-    const markup = html(createElement(RadioField, { label: "Por onde?", name: "tipo", options, defaultValue: "whatsapp" }));
+    const markup = html(createElement(RadioField, { label: "Por onde?", name: "tipo", options, defaultValue: "whatsapp", required: true }));
     const radios = markup.match(/<input[^>]*>/g) ?? [];
     expect(radios.map((radio) => [attribute(radio, "type"), attribute(radio, "name"), attribute(radio, "value")])).toEqual([
       ["radio", "tipo", "whatsapp"],
       ["radio", "tipo", "email"],
     ]);
     expect(radios.map((radio) => radio.includes("checked"))).toEqual([true, false]);
+    expect(radios.every((radio) => radio.includes(" required"))).toBe(true);
+    expect(attribute(tag(markup, "fieldset"), "aria-required")).toBe("true");
     expect(markup).not.toMatch(/tabindex|<input[^>]*(?:\bhidden\b|disabled)/i);
     expect(markup).toMatch(/<legend[^>]*>Por onde\?<\/legend>/);
   });
@@ -79,11 +81,17 @@ describe("button", () => {
     expect(tag(submit(false), "button")).not.toMatch(/\sdisabled=""/);
   });
 
-  it("holds both texts, for the same width, and says only the current one", () => {
-    for (const markup of [submit(true), submit(false)]) expect(markup).toMatch(/Entrar<.*Entrando</);
-    expect(spoken(submit(false))).toBe("Entrar");
-    expect(spoken(submit(true))).toBe("Entrando");
-    expect(submit()).not.toContain("Entrando");
+  it("holds both texts and names itself by the current one", () => {
+    const button = (sending?: boolean) => /<button.*<\/button>/.exec(submit(sending))?.[0] ?? "";
+    for (const markup of [button(true), button(false)]) expect(markup).toMatch(/Entrar<.*Entrando</);
+    expect(spoken(button(false))).toBe("Entrar");
+    expect(spoken(button(true))).toBe("Entrando");
+    expect(submit()).not.toMatch(/Entrando|<output/);
+  });
+
+  it("announces the sending in a region that is already on the page", () => {
+    expect(submit(false)).toMatch(/<output[^>]*><\/output>/);
+    expect(submit(true)).toMatch(/<output[^>]*>Entrando<\/output>/);
   });
 
   it("submits a form only when asked to, and a link stays a link", () => {

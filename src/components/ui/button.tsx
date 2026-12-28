@@ -32,7 +32,10 @@ type ButtonProps = ComponentProps<"button"> & {
   sendingLabel?: string;
 };
 
-/** While sending it is natively disabled, so neither a second click nor Enter in a field submits again. */
+/**
+ * While sending it is natively disabled, so neither a second click nor Enter in a field submits again.
+ * The browser then drops the focus: when the answer arrives, the form has to place it.
+ */
 export function Button({
   variant = "accent",
   sending,
@@ -44,21 +47,28 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const { idle, sending: busy } = VARIANTS[variant];
+  const looks = `${BASE} ${idle} ${sending ? busy : OFF} ${className}`;
+  if (sending === undefined) {
+    return (
+      <button {...rest} className={looks} disabled={disabled} type={type}>
+        {children}
+      </button>
+    );
+  }
   return (
-    <button {...rest} className={`${BASE} ${idle} ${sending ? busy : OFF} ${className}`} disabled={disabled || sending} type={type}>
-      {sending === undefined ? (
-        children
-      ) : (
+    <>
+      <button {...rest} className={looks} disabled={disabled || sending} type={type}>
         <span className="grid justify-items-center *:col-start-1 *:row-start-1">
-          <span aria-hidden={sending} className={sending ? "invisible" : undefined}>
+          <span aria-hidden={sending} className={`flex items-center gap-2.5 ${sending ? "invisible" : ""}`}>
             {children}
           </span>
           <span aria-hidden={!sending} className={sending ? undefined : "invisible"}>
             {sendingLabel}
           </span>
         </span>
-      )}
-    </button>
+      </button>
+      <output className="sr-only">{sending ? sendingLabel : ""}</output>
+    </>
   );
 }
 
