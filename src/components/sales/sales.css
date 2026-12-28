@@ -271,8 +271,9 @@
       > nav { grid-area: 1 / 1 / span 3 / auto; position: sticky; top: 104px; z-index: 6; align-self: start; max-height: calc(100dvh - 180px); padding-inline: clamp(20px, 2vw, 36px); overflow: auto; }
       nav a { display: flex; align-items: center; min-height: 44px; font: 700 clamp(19px, 1.5vw, 25px)/1.15 var(--font-display); font-stretch: 78%; }
       nav a:hover { text-decoration: underline; }
-      > .title p { max-width: 41ch; }
-      section { max-width: 42ch; margin-top: 32px; padding-top: 14px; border-top: 2px solid var(--color-text); scroll-margin-top: 24px; }
+      /* At most 60 characters a line: `ch` is the width of a zero, wider than most letters. */
+      :is(.title p, section) { max-width: 41ch; }
+      section { margin-top: 32px; padding-top: 14px; border-top: 2px solid var(--color-text); scroll-margin-top: 24px; }
       h2 { margin-bottom: 8px; font: 700 24px/1.2 var(--font-display); font-stretch: 84%; }
       * + p, p + ul { margin-top: 14px; }
       h2 + p { margin-top: 0; }
@@ -317,6 +318,11 @@
       .policy > nav { position: static; max-height: none; margin-top: 24px; padding-inline: var(--layout-edge); }
       .policy section { scroll-margin-top: 72px; }
     }
+  }
+
+  /* Here the pole of the photo would cross the text. */
+  @media (min-width: 641px) and (max-width: 1279px) {
+    .sales .tournament .lede { max-width: 21ch; }
   }
 
   @media (max-width: 640px) {

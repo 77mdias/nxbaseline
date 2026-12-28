@@ -24,7 +24,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 |---|---|
 | `pnpm lint` · `pnpm typecheck` · `pnpm test` | Lint, tipos, testes de unidade, com as travas do repositório, e de tela (`tests/ui`, com DOM simulado) |
 | `./wt-run.sh --no-secrets -- pnpm test:db` | Testes de banco e de rota; o `compose` precisa estar no ar |
-| `pnpm site:build / && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
+| `pnpm site:build && pnpm test:build` | Build de verdade e teste dele: telas, API, fila e rotina no mesmo Worker, e a landing |
 | `pnpm site:preview` | Abre a landing já montada, como ela vai ao ar, em `http://localhost:8787`. O e-mail não sai: vira arquivo local |
 | `pnpm db:new <nome>` | Cria uma migration |
 | `./wt-run.sh --no-secrets -- pnpm db:migrate` | Aplica as migrations |
@@ -42,6 +42,7 @@ No desenvolvimento, o React avisa no console que `eval()` não é permitido. É 
 | `src/server/db` | Conexão por pedido (`withDb`) e transação com o contexto da arena (`withContext`) |
 | `src/lib/api.ts` | `readApi`: como uma tela lê a API, dentro do processo |
 | `src/app` | Telas. O item de menu de cada uma fica na pasta dela, em `menu.ts` |
+| `src/app/(sales)`, `src/components/sales` | Landing e `/privacidade`, iguais à prévia em `docs/previews`. A imagem de compartilhamento sai de `docs/previews/compartilhar.html` |
 | `src/components/ui` | Componentes base. A cor do foco depende do fundo: a faixa leva `on-night` (Petróleo ou Mar escuro), `on-accent` (Bola) ou `on-late` (atraso), e o cartão claro dentro dela leva `on-light` |
 | `src/contracts` | Contratos entre telas e API |
 | `db/migrations` | SQL do dbmate |

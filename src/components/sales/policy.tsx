@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
 
-/** Filled in on the day the page is published. Until then the publish command refuses this exact text. */
-export const EFFECTIVE_DATE = "[data da publicação]";
-
 const EMAIL = "jean.77mdiasdev@gmail.com";
 
 /** The approved text of version landing-2026-12-v1, word for word. Any change to it needs a new version. */

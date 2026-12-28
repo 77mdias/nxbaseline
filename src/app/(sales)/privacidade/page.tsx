@@ -1,7 +1,10 @@
 import { HOME_PAGE, PRIVACY_PAGE } from "@/components/sales/links";
-import { EFFECTIVE_DATE, POLICY } from "@/components/sales/policy";
+import { POLICY } from "@/components/sales/policy";
 import { shareable } from "@/components/sales/share";
 import { SideBar } from "@/components/sales/side-bar";
+
+/** Filled in on the day the page is published. Until then the publish command refuses this exact text. */
+const EFFECTIVE_DATE = "[data da publicação]";
 
 export const metadata = shareable(
   PRIVACY_PAGE,
