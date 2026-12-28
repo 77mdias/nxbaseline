@@ -9,6 +9,9 @@ import {
   maskEmail,
   newArena,
   newManager,
+  newPasswordRequest,
+  PASSWORD_MIN,
+  PASSWORD_RULE,
   provisionalRefusal,
   readLogin,
   recoveryRequest,
@@ -114,11 +117,40 @@ describe("accepting an invite", () => {
   });
 
   it("asks a manager to be an adult, and never takes a phone", () => {
+    const existing = { como: "conta", codigo: "123456", senha: "senha bem nova" };
     const adult = { maior_de_18: "Só quem tem 18 anos ou mais pode ser gestor." };
-    expect(checkBody(managerInviteAnswer, account).campos).toEqual(adult);
-    expect(checkBody(managerInviteAnswer, { ...account, maior_de_18: false }).campos).toEqual(adult);
-    expect(checkBody(managerInviteAnswer, { ...account, maior_de_18: true }).campos).toBeUndefined();
-    expect(checkBody(managerInviteAnswer, { como: "telefone", senha: "senha nova", termos: true, maior_de_18: true }).campos).toHaveProperty("como");
+    expect(checkBody(managerInviteAnswer, existing).campos).toEqual(adult);
+    expect(checkBody(managerInviteAnswer, { ...existing, maior_de_18: false }).campos).toEqual(adult);
+    expect(checkBody(managerInviteAnswer, { ...existing, maior_de_18: true }).campos).toBeUndefined();
+    expect(checkBody(managerInviteAnswer, { como: "telefone", senha: "senha bem nova", termos: true, maior_de_18: true }).campos).toHaveProperty("como");
+  });
+});
+
+describe("a new password", () => {
+  const code = { codigo: "123456" };
+  const email = "pessoa@exemplo.example";
+  const adult = { maior_de_18: true };
+
+  it.each([
+    ["recovering", newPasswordRequest, { como: "codigo", email, ...code }, "pessoa"],
+    ["after a temporary one", newPasswordRequest, { como: "provisoria" }, "pessoa"],
+    ["changing the e-mail", emailChange, { email, ...code }, "pessoa"],
+    ["accepting by phone", inviteAnswer, { como: "telefone", termos: true }, "pessoa"],
+    ["accepting with an account", inviteAnswer, { como: "conta", ...code }, "pessoa"],
+    ["accepting to manage, with an account", managerInviteAnswer, { como: "conta", ...code, ...adult }, "gestor"],
+    ["accepting to manage, with a new e-mail", managerInviteAnswer, { como: "email", email, ...code, termos: true, ...adult }, "gestor"],
+  ] as const)("%s: only the length counts, not the kinds of character", (_case, schema, body, profile) => {
+    const min = PASSWORD_MIN[profile];
+    expect(checkBody(schema, { ...body, senha: "a".repeat(min) }).campos).toBeUndefined();
+    expect(checkBody(schema, { ...body, senha: "a".repeat(min - 1) }).campos).toEqual({ senha: PASSWORD_RULE[profile] });
+  });
+
+  it("is refused with the text of the rule when the server finds out it is too short for the profile", () => {
+    expect(PASSWORD_MIN).toEqual({ pessoa: 8, gestor: 12, nexa: 15 });
+    for (const profile of ["gestor", "nexa"] as const) {
+      expect(PASSWORD_RULE[profile]).toContain(`${PASSWORD_MIN[profile]} caracteres`);
+      expect(refusals[`senha_curta_${profile}`].campos).toEqual({ senha: PASSWORD_RULE[profile] });
+    }
   });
 });
 

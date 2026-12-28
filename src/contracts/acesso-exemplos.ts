@@ -31,7 +31,7 @@ const complete = {
   contato_privacidade: "privacidade@arena.example",
   situacao: "ativa",
   criado_em: "2026-12-28T12:00:00.000Z",
-  tem_gestor: true,
+  teve_gestor: true,
 } as const;
 /** Just registered: the first manager did not accept yet, and what the privacy terms need is missing. */
 const incomplete = {
@@ -41,10 +41,18 @@ const incomplete = {
   cnpj: null,
   endereco: null,
   contato_privacidade: null,
-  tem_gestor: false,
+  teve_gestor: false,
 } as const;
 
 const refusal = (name: keyof typeof refusals): ErrorBody => ({ erro: refusals[name] });
+
+/** Whoever types a new password may see any of these. */
+const newPassword = {
+  senha_repetida: refusal("senha_repetida"),
+  senha_curta_gestor: refusal("senha_curta_gestor"),
+  senha_curta_nexa: refusal("senha_curta_nexa"),
+  senha_comum: refusal("senha_comum"),
+};
 
 type Examples = { [R in AccessRoute]: { respostas: Record<string, AccessAnswer<R>>; recusas: Record<string, ErrorBody> } };
 
@@ -75,7 +83,7 @@ export const accessExamples = {
       recuperada: { ...signedIn, vinculos: [student, teacher] },
       depois_da_provisoria: { ...signedIn, provisoria_gerada_em: "2027-03-12T14:30:00.000Z" },
     },
-    recusas: { codigo_errado: refusal("codigo"), senha_repetida: refusal("senha_repetida"), muitas_tentativas: refusal("tentativas") },
+    recusas: { codigo_errado: refusal("codigo"), ...newPassword, muitas_tentativas: refusal("tentativas") },
   },
   "POST /2fa": {
     respostas: {
@@ -104,7 +112,7 @@ export const accessExamples = {
   },
   "PUT /eu/email": {
     respostas: { salvo: { ok: true } },
-    recusas: { codigo_errado: refusal("codigo"), senha_repetida: refusal("senha_repetida") },
+    recusas: { codigo_errado: refusal("codigo"), ...newPassword },
   },
 
   "GET /:arena/convites/:token": {
@@ -123,7 +131,7 @@ export const accessExamples = {
     respostas: { entrou: { vinculo: student }, entrou_gestor: { vinculo: { arena: ARENA, papel: "gestor" } } },
     recusas: {
       codigo_errado: refusal("codigo"),
-      senha_repetida: refusal("senha_repetida"),
+      ...newPassword,
       nao_vale_mais: refusal("convite"),
       telefone_nao_deu: refusal("convite_por_telefone"),
     },
@@ -174,7 +182,7 @@ export const accessExamples = {
     respostas: { cadastrada: { arena: incomplete } },
     recusas: { endereco_em_uso: refusal("slug_em_uso"), limite_do_plano: refusal("limite_unidades") },
   },
-  "PATCH /nexa/arenas/:id": { respostas: { corrigida: { arena: complete } }, recusas: { ja_tem_gestor: refusal("ja_tem_gestor") } },
+  "PATCH /nexa/arenas/:id": { respostas: { corrigida: { arena: complete } }, recusas: { ja_teve_gestor: refusal("ja_teve_gestor") } },
   "POST /nexa/contas/trocar-email": {
     respostas: { trocado: { ok: true } },
     recusas: { email_de_outra_conta: refusal("email_de_outra_conta") },

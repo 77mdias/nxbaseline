@@ -17,11 +17,22 @@ export const CODE_RESEND_SECONDS = 60;
 export const ATTEMPTS_WINDOW_MINUTES = 15;
 export const PROVISIONAL_HOURS = 24;
 export const PROVISIONAL_LENGTH = 12;
+/** The database fills in when an invite expires, and refuses a longer one. */
 export const INVITE_DAYS = 7;
 
-export const PASSWORD_LENGTH = { min: 8, max: 128 } as const;
-/** Always visible, before any error. */
-export const PASSWORD_RULE = `Pelo menos ${PASSWORD_LENGTH.min} caracteres.`;
+/**
+ * `gestor` is whoever manages any arena, not only the one on the screen, and whoever accepts to manage one.
+ * `pessoa` is everyone else. Whoever is promoted keeps the password they have until they change it.
+ */
+export const PASSWORD_MIN = { pessoa: 8, gestor: 12, nexa: 15 } as const;
+export type PasswordProfile = keyof typeof PASSWORD_MIN;
+const PASSWORD_MAX = 128;
+/** Always visible, before any error, and the same text when the password is too short. No rule about kinds of character. */
+export const PASSWORD_RULE = {
+  pessoa: `Pelo menos ${PASSWORD_MIN.pessoa} caracteres.`,
+  gestor: `Gestor usa uma senha de pelo menos ${PASSWORD_MIN.gestor} caracteres.`,
+  nexa: `Conta da Nexa usa uma senha de pelo menos ${PASSWORD_MIN.nexa} caracteres.`,
+} as const satisfies Record<PasswordProfile, string>;
 
 // ---- Fields ---------------------------------------------------------------
 
@@ -35,10 +46,11 @@ const email = line(EMAIL_MAX, EMAIL_ERROR).check(
   z.refine((address) => !address.endsWith(NO_EMAIL_DOMAIN), EMAIL_ERROR),
 );
 
-/** A password someone creates now. */
-const newPassword = z
-  .string(PASSWORD_RULE)
-  .check(z.minLength(PASSWORD_LENGTH.min, PASSWORD_RULE), z.maxLength(PASSWORD_LENGTH.max, "Use até 128 caracteres."));
+/** A password someone creates now. Where the request does not tell who it is, the server checks the profile after. */
+const newPassword = (profile: PasswordProfile) =>
+  z
+    .string(PASSWORD_RULE[profile])
+    .check(z.minLength(PASSWORD_MIN[profile], PASSWORD_RULE[profile]), z.maxLength(PASSWORD_MAX, `Use até ${PASSWORD_MAX} caracteres.`));
 
 /** A password that already exists: its size is not checked, only whether it matches. */
 const currentPassword = z.string("Escreva a sua senha.").check(z.minLength(1, "Escreva a sua senha."), z.maxLength(1000));
@@ -128,9 +140,9 @@ export const signIn = z.object({
 export const recoveryRequest = z.object({ email });
 
 export const newPasswordRequest = z.discriminatedUnion("como", [
-  z.object({ como: z.literal("codigo"), email, codigo: code, senha: newPassword }),
+  z.object({ como: z.literal("codigo"), email, codigo: code, senha: newPassword("pessoa") }),
   /** Whoever came in with a temporary password: the session opens nothing but this. */
-  z.object({ como: z.literal("provisoria"), senha: newPassword }),
+  z.object({ como: z.literal("provisoria"), senha: newPassword("pessoa") }),
 ]);
 
 export const secondFactor = z.discriminatedUnion("acao", [
@@ -143,21 +155,19 @@ export const secondFactor = z.discriminatedUnion("acao", [
 /** With a session, the code goes to the e-mail of the account and the body is empty. Without one, `email` is required. */
 export const inviteCodeRequest = z.object({ email: z.optional(email) });
 
-const withNewEmail = z.object({ como: z.literal("email"), email, codigo: code, senha: newPassword, termos: terms });
-const withPhone = z.object({ como: z.literal("telefone"), senha: newPassword, termos: terms });
+const withNewEmail = z.object({ como: z.literal("email"), email, codigo: code, senha: newPassword("pessoa"), termos: terms });
+const withPhone = z.object({ como: z.literal("telefone"), senha: newPassword("pessoa"), termos: terms });
 /** Every account older than the invite, even without any link: signed in, with a code and a new password. */
-const withAccount = z.object({ como: z.literal("conta"), codigo: code, senha: newPassword });
+const withAccount = z.object({ como: z.literal("conta"), codigo: code, senha: newPassword("pessoa") });
 
 /** Not for a manager. Whoever does not know the arena sends nothing: the invite just expires. */
 export const inviteAnswer = z.discriminatedUnion("como", [withNewEmail, withPhone, withAccount]);
-/** When the role of the invite is `gestor`: never by phone, and always declaring to be an adult. */
-export const managerInviteAnswer = z.discriminatedUnion("como", [
-  z.extend(withNewEmail, { maior_de_18: adult }),
-  z.extend(withAccount, { maior_de_18: adult }),
-]);
+const asManager = { senha: newPassword("gestor"), maior_de_18: adult };
+/** When the role of the invite is `gestor`: never by phone, a longer password, and always declaring to be an adult. */
+export const managerInviteAnswer = z.discriminatedUnion("como", [z.extend(withNewEmail, asManager), z.extend(withAccount, asManager)]);
 
 export const emailCodeRequest = z.object({ senha_atual: currentPassword, email });
-export const emailChange = z.object({ email, codigo: code, senha: newPassword });
+export const emailChange = z.object({ email, codigo: code, senha: newPassword("pessoa") });
 
 export const lostEmailChange = z.object({
   email_atual: email,
@@ -189,7 +199,7 @@ export const newArena = z.object({
   gestor: firstManager,
 });
 
-/** What is absent stays as it is. `gestor` invites again, and only while the arena has no manager. */
+/** What is absent stays as it is. `gestor` invites again, and only while the arena never had a manager. */
 export const arenaCorrection = z.object({
   cnpj: z.optional(cnpj),
   endereco: z.optional(address),
@@ -266,8 +276,8 @@ export const nexaArena = z.strictObject({
   contato_privacidade: z.nullable(z.string()),
   situacao: z.enum(ARENA_STATUS),
   criado_em: dateTime,
-  /** False until the first manager accepts the invite. */
-  tem_gestor: z.boolean(),
+  /** True since the first manager accepted, even if none is left: from then on Nexa cannot invite one. */
+  teve_gestor: z.boolean(),
 });
 
 // ---- Refusals -------------------------------------------------------------
@@ -297,7 +307,13 @@ export const refusals = {
   arena: { codigo: "nao_encontrado", mensagem: "Não achamos esta arena. Confira o link com quem te passou." },
   trocar_senha: { codigo: "trocar_senha", mensagem: "Crie a sua senha para continuar." },
   codigo: inField("codigo", "Este código não vale. Confira ou peça outro."),
+  // About the new password, and only after the right code: before it, `gestor` or `nexa` would tell whose e-mail
+  // it is. None of them uses up the code, so the person only has to type another password.
   senha_repetida: inField("senha", "Escolha uma senha diferente da atual."),
+  senha_curta_gestor: inField("senha", PASSWORD_RULE.gestor),
+  senha_curta_nexa: inField("senha", PASSWORD_RULE.nexa),
+  /** On our list, or the name of the arena, the e-mail or the phone of the person. */
+  senha_comum: inField("senha", "Esta senha é fácil de adivinhar. Escolha outra."),
   senha_atual: inField("senha_atual", "A senha atual não confere."),
   mesmo_email: inField("email", "Este já é o seu e-mail."),
   /** Used, expired, voided, of another arena or made up. */
@@ -323,7 +339,7 @@ export const refusals = {
   ultimo_gestor: { codigo: "conflito", mensagem: "A arena precisa de pelo menos um gestor." },
   slug_em_uso: inField("slug", "Este endereço já está em uso."),
   limite_unidades: { codigo: "conflito", mensagem: "Esta organização já tem todas as unidades do plano." },
-  ja_tem_gestor: { codigo: "conflito", mensagem: "Esta arena já tem gestor. Quem convida outro é ele." },
+  ja_teve_gestor: { codigo: "conflito", mensagem: "Esta arena já teve gestor. Agora, só um gestor da arena convida outro." },
   email_de_outra_conta: { codigo: "conflito", mensagem: "Este e-mail já é de outra conta." },
 } as const satisfies Record<string, Refusal>;
 
