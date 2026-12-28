@@ -102,6 +102,8 @@ it("carries the last migration, for the health check, and no way to divert an e-
 it("answers the API with the security headers", async () => {
   const response = await fetch(`${origin}/api/vivo`);
   expect(await response.json()).toEqual({ vivo: true });
+  // Only in staging.
+  expect(response.headers.has("X-Robots-Tag")).toBe(false);
   expect(response.headers.get("Strict-Transport-Security")).toBeTruthy();
   expect((await fetch(`${origin}/api/v1/entrar`, { method: "POST" })).status).toBe(403);
 });

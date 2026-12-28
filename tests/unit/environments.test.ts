@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { unstable_readConfig as readConfig } from "wrangler";
+import { hideStaging, httpsRedirect } from "@/server/http";
 
 const development = readConfig({ config: "wrangler.jsonc" });
 const landing = readConfig({ config: "wrangler.site.jsonc" });
@@ -16,7 +17,7 @@ const bindings = (config: Config) => [
   ...(config.queues.producers ?? []).map(({ binding }) => binding),
   ...config.send_email.map(({ name }) => name),
   ...config.ratelimits.map(({ name }) => name),
-  ...(config.secrets?.required ?? []),
+  ...(config.secrets?.required ?? []).filter((name) => name !== "EMAIL_PERMITIDOS"),
 ];
 
 // Outside a terminal, wrangler takes a domain from another Worker without asking: the landing would go off the air.
@@ -34,9 +35,29 @@ it("each environment has all that development has, and runs next to the database
     expect(domains(config).length).toBeGreaterThan(0);
     expect(config).toMatchObject({
       placement: { region: "aws:sa-east-1" },
+      limits: { cpu_ms: 2000 },
+      version_metadata: { binding: "VERSAO" },
       workers_dev: false,
       preview_urls: false,
       observability: { logs: { invocation_logs: false }, traces: { enabled: false } },
     });
   }
+});
+
+it("only staging has a list of who may get e-mail, and sends every file through the Worker", () => {
+  const [staging, production] = environments;
+  expect(environments.map(({ vars }) => vars.AMBIENTE)).toEqual(["homologacao", "producao"]);
+  expect(staging?.secrets?.required).toContain("EMAIL_PERMITIDOS");
+  expect(production?.secrets?.required).not.toContain("EMAIL_PERMITIDOS");
+  expect(staging?.assets).toEqual({ ...development.assets, run_worker_first: true });
+  expect(production?.assets).toEqual(development.assets);
+});
+
+const redirect = () => httpsRedirect(new URL("http://nxbaseline-hml.wdias.tech/entrar")) ?? new Response();
+
+it("hides even the redirect to https in staging, and nothing elsewhere", () => {
+  const hidden = hideStaging(redirect(), "homologacao");
+  expect([hidden.status, hidden.headers.get("Location")]).toEqual([308, "https://nxbaseline-hml.wdias.tech/entrar"]);
+  expect(hidden.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+  for (const ambiente of ["producao", undefined]) expect(hideStaging(redirect(), ambiente).headers.has("X-Robots-Tag")).toBe(false);
 });

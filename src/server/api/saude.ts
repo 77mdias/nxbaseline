@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { withDb } from "../db";
-import type { ApiEnv } from "../env";
+import { canSendEmail } from "../email";
+import type { ApiEnv, Env } from "../env";
 import { log } from "../log";
 import { fail, requireRole } from "./access";
 
@@ -21,13 +22,22 @@ function isReady(hyperdrive: Hyperdrive, role: string): Promise<boolean> {
   });
 }
 
+async function problemOf(env: Env, version: string | undefined): Promise<string | undefined> {
+  if (version !== undefined && version !== env.VERSAO?.id) return "outra_versao";
+  if (!canSendEmail(env)) return "sem_lista_de_email";
+  const ready = await Promise.all([isReady(env.DB_APP, "nx_app"), isReady(env.DB_AUTH, "nx_auth")]).catch(() => null);
+  if (!ready) return "banco_sem_resposta";
+  return ready.every(Boolean) ? undefined : "banco_atrasado_ou_papel_errado";
+}
+
 /**
  * For the deploy. A database ahead of the code is fine: that is how it stays after a rollback. The answer is the same
- * for every problem, and only the log tells them apart.
+ * for every problem, and only the log tells them apart. For more than 30 seconds after a deploy the version before may
+ * still answer, so whoever asks can name the version in `X-Versao`: another one says no, without telling its own.
  */
 saude.get("/saude", requireRole("publico"), async (c) => {
-  const ready = await Promise.all([isReady(c.env.DB_APP, "nx_app"), isReady(c.env.DB_AUTH, "nx_auth")]).catch(() => null);
-  if (ready?.every(Boolean)) return c.json({ banco: true });
-  log({ evento: "saude", resultado: ready ? "banco_atrasado_ou_papel_errado" : "banco_sem_resposta" });
+  const problem = await problemOf(c.env, c.req.header("X-Versao"));
+  if (!problem) return c.json({ banco: true });
+  log({ evento: "saude", resultado: problem });
   return fail(c, "banco_indisponivel", "Banco de dados fora do ar.");
 });

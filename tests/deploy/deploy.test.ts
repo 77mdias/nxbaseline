@@ -13,6 +13,7 @@ import { createDatabase, dropDatabase } from "../db/scratch";
 const OWNER = "dono_de_prova";
 const PASSWORD = "senha-que-nao-pode-aparecer";
 const PREVIOUS = "11111111-1111-4111-8111-111111111111";
+const PUBLISHED = "22222222-2222-4222-8222-222222222222";
 const HOSTS = ["app.example.com", "nexa.example.com"];
 
 const root = postgres(process.env.DATABASE_URL_OWNER ?? "", { max: 1, onnotice: () => {} });
@@ -73,14 +74,17 @@ type World = {
   /** Answers of `wrangler deploy` and `wrangler rollback`. */
   deploys?: boolean;
   goesBack?: boolean;
-  /** Status of each answer of /api/saude, by host. The last one repeats. */
+  /** Status of each answer of /api/saude by the new version, for each host. The last one repeats. */
   health?: Record<string, number[]>;
+  /** How many times the version before still answers after the deploy. It is healthy. */
+  late?: number;
 };
 
 /** Doubles of Cloudflare: a list of what was asked of wrangler, and the seconds the deploy waited. */
-function cloudflare({ secrets = config.secrets.required, deploys = true, goesBack = true, health = {} }: World) {
+function cloudflare({ secrets = config.secrets.required, deploys = true, goesBack = true, health = {}, late = 0 }: World) {
   const calls: string[] = [];
   let waited = 0;
+  let onAir = PREVIOUS;
   const seen = new Map<string, number>();
   const outside: Outside = {
     wrangler: (...args) => {
@@ -89,17 +93,21 @@ function cloudflare({ secrets = config.secrets.required, deploys = true, goesBac
       if (args[0] === "secret" && !secrets) return { ok: false, stdout: "", stderr: `✘ [ERROR] Worker "${config.name}" not found.` };
       if (args[0] === "secret" && secrets) return { ok: true, stdout: JSON.stringify(secrets.map((name) => ({ name }))), stderr: "" };
       if (args[0] === "deployments") {
-        return { ok: true, stdout: JSON.stringify({ versions: [{ version_id: PREVIOUS, percentage: 100 }] }), stderr: "" };
+        return { ok: true, stdout: JSON.stringify({ versions: [{ version_id: onAir, percentage: 100 }] }), stderr: "" };
       }
       const ok = args[0] === "rollback" ? goesBack : deploys;
+      if (ok && args.join(" ") === "deploy") onAir = PUBLISHED;
       return { ok, stdout: `wrangler ${args[0]} by pessoa@example.com`, stderr: "" };
     },
-    get: async (url) => {
+    get: async (url, version) => {
       const { host, pathname } = new URL(url);
       if (pathname === "/api/vivo") return Response.json({ vivo: true });
       const times = seen.get(host) ?? 0;
       seen.set(host, times + 1);
-      const statuses = health[host] ?? [200];
+      const old = times < late;
+      // As the route does: another version says no.
+      if (version !== undefined && version !== (old ? PREVIOUS : PUBLISHED)) return Response.json({ erro: {} }, { status: 503 });
+      const statuses = old ? [200] : (health[host] ?? [200]);
       const status = statuses[Math.min(times, statuses.length - 1)] ?? 200;
       if (status === 0) throw new TypeError("fetch failed");
       return Response.json(status === 200 ? { banco: true } : { erro: {} }, { status });
@@ -123,19 +131,26 @@ async function attempt({ owner = urls.ready, publish = true, ...target }: Attemp
   return { error, output, calls, waited: waited() };
 }
 
-const CHECKS = [`secret list --format json --name ${config.name}`, `deployments status --json --name ${config.name}`];
+const VERSION = `deployments status --json --name ${config.name}`;
+const CHECKS = [`secret list --format json --name ${config.name}`, VERSION];
 const applied = async (sql: postgres.Sql) => (await sql<{ version: string }[]>`select version from schema_migrations order by 1`).map(({ version }) => version);
 
 describe("a deploy that goes well", () => {
   it("migrates, checks the database, publishes and waits for a steady 200 of every address", async () => {
     const { error, output, calls, waited } = await attempt({}, { health: { [HOSTS[1] ?? ""]: [0, 503, 200, 503, 200] } });
     expect(error).toBe("");
-    expect(calls).toEqual([...CHECKS, "deploy"]);
-    // Four bad or lonely answers, and then four good ones in a row.
-    expect(waited).toBe(8 * 5);
+    expect(calls).toEqual([...CHECKS, "deploy", VERSION]);
+    // Four bad or lonely answers, and then three good ones in a row.
+    expect(waited).toBe(7 * 5);
     expect(output).toContain("Saúde: certa | sem resposta\nSaúde: certa | 503\nSaúde: certa | certa");
     expect(output).toContain("No ar e com saúde: app.example.com, nexa.example.com");
     expect((await applied(ready)).at(-1)).toBe(lastMigration());
+  });
+
+  it("even if the version before still answers for a minute", async () => {
+    const { error, waited } = await attempt({}, { late: 12 });
+    expect(error).toBe("");
+    expect(waited).toBe(15 * 5);
   });
 });
 
@@ -168,6 +183,18 @@ describe("the code stays as it was", () => {
     expect(error).toContain(`falta gravar no Worker app-de-prova: ${missing}. Rode: pnpm exec wrangler secret put`);
     expect(calls).toEqual(CHECKS.slice(0, 1));
     expect((await empty`select to_regclass('schema_migrations') as tabela`)[0]?.tabela).toBeNull();
+  });
+
+  it("when production has the list of addresses of staging", async () => {
+    const { error, calls } = await attempt({}, { secrets: [...config.secrets.required, "EMAIL_PERMITIDOS"] });
+    expect(error).toContain("tem EMAIL_PERMITIDOS, que só existe em homologação");
+    expect(calls).toEqual(CHECKS.slice(0, 1));
+  });
+
+  it("when staging does not have it", async () => {
+    const staging = { ...config, secrets: { required: [...config.secrets.required, "EMAIL_PERMITIDOS"] } };
+    const { error } = await attempt({ config: staging }, { secrets: config.secrets.required });
+    expect(error).toContain("falta gravar no Worker app-de-prova: EMAIL_PERMITIDOS");
   });
 
   it.each(["homologacao", "producao"])("while %s has no Hyperdrive in wrangler.jsonc", async (env) => {
@@ -258,12 +285,20 @@ describe("a database too open stops the deploy", () => {
 const rollback = (problem: string) => `rollback ${PREVIOUS} --name ${config.name} --yes --message ${problem}`;
 
 describe("a bad version goes away", () => {
+  // Seen on Cloudflare: for more than 30 seconds the healthy version before answered in the place of a broken one.
+  it("and the good answers of the version before do not save it", async () => {
+    const health = Object.fromEntries(HOSTS.map((host) => [host, [500]]));
+    const { error, calls } = await attempt({}, { late: 8, health });
+    expect(calls).toEqual([...CHECKS, "deploy", VERSION, rollback("/api/saude não respondeu 200")]);
+    expect(error).toContain("voltou para a versão que estava no ar");
+  });
+
   it("when one of the addresses never answers 200", async () => {
     const { error, calls, waited } = await attempt({}, { health: { [HOSTS[1] ?? ""]: [200, 200, 503] } });
-    expect(calls).toEqual([...CHECKS, "deploy", rollback("/api/saude não respondeu 200")]);
+    expect(calls).toEqual([...CHECKS, "deploy", VERSION, rollback("/api/saude não respondeu 200")]);
     expect(error).toBe(`/api/saude não respondeu 200. O Worker voltou para a versão que estava no ar, ${PREVIOUS}.`);
-    // With the app already on air, a broken version stays for a minute.
-    expect(waited).toBe(60);
+    // With the app already on air, a broken version stays for two minutes at most.
+    expect(waited).toBe(120);
   });
 
   it("when wrangler fails, which may be after the upload", async () => {

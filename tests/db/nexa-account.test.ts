@@ -38,6 +38,16 @@ it("marks an account that was there, and nothing that opened it before still doe
   expect(await stateOf(email)).toEqual(CLEAN);
 });
 
+it("takes the same e-mail with another suffix as another account", async () => {
+  const name = randomUUID();
+  const { pessoa, conta } = await makeMember(await makeArena(), "gestor");
+  await owner`update "user" set email = ${`${name}+gestora@exemplo.example`} where id = ${conta}`;
+  expect(await markNexaAccount(ownerUrl, `${name}+nexa@exemplo.example`)).toBe("criada");
+  expect(await markNexaAccount(ownerUrl, `${name}@exemplo.example`)).toBe("criada");
+  expect(await stateOf(`${name}+gestora@exemplo.example`)).toMatchObject({ admin_nexa: false });
+  expect(await owner`select from vinculos where pessoa_id = ${pessoa} and conta_id = ${conta}`).toHaveLength(1);
+});
+
 it("refuses an account of someone of an arena, and changes nothing", async () => {
   const { conta } = await makeMember(await makeArena(), "gestor");
   const email = `${conta}@exemplo.example`;

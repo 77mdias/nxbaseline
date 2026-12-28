@@ -27,8 +27,8 @@ type Target = { config: Config; owner: string; publish: boolean; migrations?: st
 type Result = { ok: boolean; stdout: string; stderr: string };
 
 const SECONDS_BETWEEN_CHECKS = 5;
-/** For some seconds after a deploy the version before may still answer, and one 200 would be of the wrong one. */
-const CHECKS_IN_A_ROW = 4;
+/** One good answer may come from the only place that has the new version so far. */
+const CHECKS_IN_A_ROW = 3;
 
 function run(command: string, args: string[], env: Record<string, string | undefined>): Result {
   const { status, stdout, stderr } = spawnSync(resolve("node_modules/.bin", command), args, {
@@ -44,7 +44,8 @@ const outside = {
   // Its log file would keep what is hidden from the screen.
   wrangler: (...args: string[]) =>
     run("wrangler", args, { WRANGLER_WRITE_LOGS: "false", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" }),
-  get: (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000) }),
+  get: (url: string, version?: string) =>
+    fetch(url, { headers: version ? { "X-Versao": version } : {}, redirect: "manual", signal: AbortSignal.timeout(10_000) }),
   wait: (seconds: number): Promise<unknown> => sleep(seconds * 1000),
 };
 export type Outside = typeof outside;
@@ -94,8 +95,15 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
   if (missing.length > 0) {
     throw new Error(`falta gravar no Worker ${name}: ${missing.join(", ")}. Rode: pnpm exec wrangler secret put <nome> --name ${name}`);
   }
-  const current = read("deployments", "status", "--json") as { versions: { version_id: string }[] } | undefined;
-  const previous = current?.versions[0]?.version_id;
+  // Staging only writes to a list of addresses. In production, the list would leave people without their code.
+  if (saved.has("EMAIL_PERMITIDOS") && !config.secrets?.required?.includes("EMAIL_PERMITIDOS")) {
+    throw new Error(`o Worker ${name} tem EMAIL_PERMITIDOS, que só existe em homologação. Tire com: pnpm exec wrangler secret delete`);
+  }
+  const versionOnAir = () => {
+    const status = read("deployments", "status", "--json") as { versions: { version_id: string }[] } | undefined;
+    return status?.versions[0]?.version_id;
+  };
+  const previous = versionOnAir();
   if (!previous) throw new Error(`o Worker ${name} não tem versão no ar para onde voltar se algo der errado.`);
 
   // ---- Database ----
@@ -118,9 +126,10 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
   } else console.log("Conferência do banco: certa.");
 
   // ---- Code ----
-  // The first time, the certificate of the address takes some minutes. Later, a broken version should not stay long.
+  // The first time, the certificate of the address takes some minutes. Later, the new version took up to a minute to
+  // answer everywhere, and a broken one should not stay much longer than that.
   const answered = await Promise.all(hosts.map((host) => get(`https://${host}/api/vivo`).then(({ ok }) => ok, () => false)));
-  const checks = (answered.every(Boolean) ? 60 : 300) / SECONDS_BETWEEN_CHECKS;
+  const checks = (answered.every(Boolean) ? 120 : 300) / SECONDS_BETWEEN_CHECKS;
 
   const published = wrangler("deploy", ...(publish ? [] : ["--dry-run"]));
   console.log(clean(`${published.stdout}${published.stderr}`));
@@ -131,26 +140,35 @@ export async function deploy(target: Target, { wrangler, get, wait }: Outside = 
     return;
   }
 
-  const healthOf = async (host: string) => {
-    const answer = await get(`https://${host}/api/saude`);
-    if (answer.status !== 200) return String(answer.status);
-    return ((await answer.json()) as { banco?: boolean }).banco === true ? "certa" : "200 de outra página";
+  /** What is wrong with what was just published, or nothing. */
+  const problemNow = async (): Promise<string | undefined> => {
+    if (!published.ok) return "o wrangler não terminou";
+    const version = versionOnAir();
+    if (version === previous) return "a versão nova não entrou no ar";
+    const healthOf = async (host: string) => {
+      const answer = await get(`https://${host}/api/saude`, version);
+      if (answer.status !== 200) return String(answer.status);
+      return ((await answer.json()) as { banco?: boolean }).banco === true ? "certa" : "200 de outra página";
+    };
+    let inARow = 0;
+    for (let check = 0; check < checks; check++) {
+      await wait(SECONDS_BETWEEN_CHECKS);
+      const health = await Promise.all(hosts.map((host) => healthOf(host).catch(() => "sem resposta")));
+      console.log(`Saúde: ${health.join(" | ")}`);
+      inARow = health.every((answer) => answer === "certa") ? inARow + 1 : 0;
+      if (inARow === CHECKS_IN_A_ROW) return undefined;
+    }
+    return "/api/saude não respondeu 200";
   };
-  let inARow = 0;
-  for (let check = 0; published.ok && check < checks && inARow < CHECKS_IN_A_ROW; check++) {
-    await wait(SECONDS_BETWEEN_CHECKS);
-    const health = await Promise.all(hosts.map((host) => healthOf(host).catch(() => "sem resposta")));
-    console.log(`Saúde: ${health.join(" | ")}`);
-    inARow = health.every((answer) => answer === "certa") ? inARow + 1 : 0;
-  }
-  if (inARow === CHECKS_IN_A_ROW) {
+  // Whatever stops the check, even Cloudflare not saying which version is on air, sends it back.
+  const problem = await problemNow().catch((error: Error) => error.message.split("\n")[0] ?? "");
+  if (problem === undefined) {
     console.log(`No ar e com saúde: ${hosts.join(", ")}`);
     return;
   }
 
   // Also when wrangler failed: it may have stopped after the upload. By id, because without one it goes back from the
   // last version, and running it twice would undo it. The database stays: the code before works with one ahead of it.
-  const problem = published.ok ? "/api/saude não respondeu 200" : "o wrangler não terminou";
   const back = wrangler("rollback", previous, "--name", name, "--yes", "--message", problem);
   if (back.ok) throw new Error(`${problem}. O Worker voltou para a versão que estava no ar, ${previous}.`);
   console.log(clean(`${back.stdout}${back.stderr}`));

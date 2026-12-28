@@ -16,9 +16,9 @@ afterEach(() => void vi.restoreAllMocks());
 
 const unavailable = { erro: { codigo: "banco_indisponivel", mensagem: "Banco de dados fora do ar." } };
 
-async function health(env: Env) {
+async function health(env: Env, version?: string) {
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const response = await api.request(`${HOST}/api/saude`, {}, env);
+  const response = await api.request(`${HOST}/api/saude`, { headers: version ? { "X-Versao": version } : {} }, env);
   const lines = log.mock.calls.map(([line]) => JSON.parse(line as string));
   log.mockRestore();
   return { status: response.status, body: await response.json(), lines };
@@ -61,6 +61,24 @@ describe("health", () => {
     ]) {
       expect(await health(env)).toMatchObject({ status: 503, body: unavailable });
     }
+  });
+
+  it("answers 503 to whoever asks for another version, and does not say its own", async () => {
+    const env = { ...databases(), VERSAO: { id: "esta-versao", tag: "", timestamp: "" } };
+    expect((await health(env, "esta-versao")).status).toBe(200);
+    expect((await health(env)).status).toBe(200);
+    const lines = [{ evento: "saude", resultado: "outra_versao" }];
+    expect(await health(env, "outra")).toEqual({ status: 503, body: unavailable, lines });
+    expect((await health(databases(), "outra")).status).toBe(503);
+  });
+
+  it("answers 503 in staging without the list of who may get e-mail", async () => {
+    const staging = { ...databases(), AMBIENTE: "homologacao" } as const;
+    const lines = [{ evento: "saude", resultado: "sem_lista_de_email" }];
+    for (const list of [undefined, "", " , "]) {
+      expect(await health({ ...staging, EMAIL_PERMITIDOS: list })).toEqual({ status: 503, body: unavailable, lines });
+    }
+    expect((await health({ ...staging, EMAIL_PERMITIDOS: "pessoa@example.com" })).status).toBe(200);
   });
 
   it("answers 503 without one of the databases, and shows no address or cause", async () => {
