@@ -2,10 +2,11 @@ import { type AccessAnswer, type AccessRoute, ATTEMPTS_WINDOW_MINUTES } from "@/
 import type { ErrorBody, ErrorCode } from "@/contracts/error";
 
 type WriteRoute = Exclude<AccessRoute, `GET ${string}`>;
-export type Refusal = Omit<ErrorBody["erro"], "codigo"> & { codigo: ErrorCode | "sem_conexao" };
+export type Refusal = Omit<ErrorBody["erro"], "codigo"> & { codigo: ErrorCode | "sem_conexao" | "sem_resposta" };
 export type Reply<R extends WriteRoute> = { answer: AccessAnswer<R>; refusal?: undefined } | { answer?: undefined; refusal: Refusal };
 
-const FAILED: Refusal = { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." };
+/** It took too long, or what came was not from the API: what was asked for may have been done. */
+const NO_ANSWER: Refusal = { codigo: "sem_resposta", mensagem: "Algo deu errado. Tente de novo." };
 
 /** The text of the contract ends with "ou recupere a senha", which only helps who is typing their own password. */
 export const orWait = <R extends Refusal | undefined>(refusal: R): R =>
@@ -30,9 +31,9 @@ export async function sendAccess<R extends WriteRoute>(
     });
   } catch (error) {
     const late = error instanceof DOMException && error.name === "TimeoutError";
-    return { refusal: late ? FAILED : { codigo: "sem_conexao", mensagem: "" } };
+    return { refusal: late ? NO_ANSWER : { codigo: "sem_conexao", mensagem: "" } };
   }
   const answer: unknown = await response.json().catch(() => null);
   if (response.ok && answer) return { answer: answer as AccessAnswer<R> };
-  return { refusal: (answer as Partial<ErrorBody> | null)?.erro ?? FAILED };
+  return { refusal: (answer as Partial<ErrorBody> | null)?.erro ?? NO_ANSWER };
 }

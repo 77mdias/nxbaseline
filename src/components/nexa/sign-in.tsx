@@ -50,7 +50,7 @@ export function NexaSignIn({ notice, back }: NexaSignInProps) {
   }
 
   const factor = { onLate: () => go("password", "tempo"), onDone: openPanel };
-  if (step === "turn-on") return <TurnOnSecondFactor {...factor} />;
+  if (step === "turn-on") return <TurnOnSecondFactor {...factor} onSignIn={() => go("password")} />;
   if (step === "ask") return <AskSecondFactor {...factor} />;
   if (step === "recover") {
     return (
