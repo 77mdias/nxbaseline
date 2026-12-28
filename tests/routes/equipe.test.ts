@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INVITE_DAYS, provisionalRefusal, refusals } from "@/contracts/acesso";
 import { hashOf, makeAccount, makeArena, makeLink, makePerson as makeRecord, only, owner, somePhone } from "../db/fixtures";
-import { type Browser, browser, deliver, queued } from "./client";
+import { type Browser, browser, deliver, queued, type Reply } from "./client";
 import { codeFor, mailTo } from "./mail";
 import { ageSessions, type Arena, enter, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, setPassword, signedIn } from "./people";
 
@@ -25,7 +25,7 @@ const invite = (id: string, papel = "aluno", from = page) => from.call("POST /:a
 const provisional = (id: string, from = page) => from.call("POST /:arena/gestor/pessoas/:id/senha-provisoria", { params: params({ id }) });
 const team = (from = page) => from.call("GET /:arena/gestor/equipe", { params: params() });
 const promote = (pessoa_id: string, senha = PASSWORD, from = page) => from.call("POST /:arena/gestor/equipe", { params: params(), body: { acao: "promover", pessoa_id, senha } });
-const inviteManager = (email: string, more: object = {}) => page.call("POST /:arena/gestor/equipe", { params: params(), body: { acao: "convidar", nome: "Pessoa Convidada", email, maior_de_18: true, senha: PASSWORD, ...more } });
+const inviteManager = (email: string, more: object = {}, from = page) => from.call("POST /:arena/gestor/equipe", { params: params(), body: { acao: "convidar", nome: "Pessoa Convidada", email, maior_de_18: true, senha: PASSWORD, ...more } });
 const remove = (pessoa_id: string, from = page) => from.call("DELETE /:arena/gestor/equipe/:pessoa_id", { params: params({ pessoa_id }) });
 
 const rolesOf = async (pessoa: string) =>
@@ -148,6 +148,15 @@ describe("making someone a manager", () => {
   });
 });
 
+/** No message, no other invite, and the last link that went out still opens. */
+async function expectBlocked({ status, body, headers }: Reply, last: string, sent: number) {
+  expect({ status, erro: body.erro }).toEqual({ status: 429, erro: refusals.tentativas });
+  expect(Number(headers.get("Retry-After"))).toBeGreaterThan(14 * 60);
+  expect(mailTo(last)).toHaveLength(sent);
+  expect(await owner`select from convites where arena_id = ${arena.id}`).toHaveLength(5);
+  expect(await see(tokenIn(mailTo(last).at(-1)?.text))).toBe(200);
+}
+
 describe("inviting a manager from outside", () => {
   it("sends the link to the person, and tells the others only when they accept, with the e-mail that did", async () => {
     const invited = someone();
@@ -183,6 +192,24 @@ describe("inviting a manager from outside", () => {
     expect([await see(first), await see(second)]).toEqual([410, 200]);
     expect(await owner`select nome from pessoas where arena_id = ${arena.id} and email_contato = ${invited}`).toEqual([{ nome: "Nome Corrigido" }]);
     expect((await inviteManager(manager.email)).body.erro).toEqual(refusals.ja_tem_acesso);
+  });
+
+  it("stops at the sixth message to the same address, whoever sends it", async () => {
+    const invited = someone();
+    // Neither of the two gets to the limit of an account.
+    const other = await signedIn((await makePerson(arena, "gestor")).email);
+    for (const from of [page, page, page, other, other]) expect((await inviteManager(invited, {}, from)).status).toBe(200);
+    await expectBlocked(await inviteManager(invited, { nome: "Outro Nome" }, other), invited, 5);
+    expect(await owner`select nome from pessoas where email_contato = ${invited}`).toEqual([{ nome: "Pessoa Convidada" }]);
+  });
+
+  it("stops at the sixth message of the same account, whoever gets it", async () => {
+    const invited = Array.from({ length: 5 }, someone);
+    for (const email of invited) expect((await inviteManager(email)).status).toBe(200);
+    const sixth = someone();
+    const blocked = await inviteManager(sixth);
+    expect(mailTo(sixth)).toEqual([]);
+    await expectBlocked(blocked, invited.at(-1) ?? "", 1);
   });
 
   it("asks for the password and for the age, and never tells that the e-mail has an account", async () => {

@@ -220,6 +220,8 @@ acesso.post("/:arena/gestor/equipe", requireRole("gestor"), limitByAddress, smal
     const { eu } = await inArena(c, who.arenaId, (tx) => promote(tx, who, pedido.pessoa_id));
     later(c, "aviso_gestor", notifyManagers(c.env, who.arenaId, pedido.pessoa_id, eu));
   } else {
+    // Before anything is saved: past the limit, the invite that is open stays good.
+    await onAccounts(c, (db) => countMessage(db, c.env, [["email", pedido.email], ["conta", who.contaId]], addressOf(c)));
     const { arena, token } = await inArena(c, who.arenaId, (tx) => inviteManager(tx, who, pedido));
     // Here and not through the queue, which would keep the link and the address.
     later(c, "convite_gestor", sendEmailTo(c.env, { to: pedido.email, ...managerInvite(arena, inviteLink(c, c.req.param("arena"), token)) }));
