@@ -6,7 +6,7 @@ import { makeArena, overlap, owner } from "../db/fixtures";
 import { createCode } from "@/server/auth/codes";
 import { keyedHash } from "@/server/auth/hash";
 import type { Tx } from "@/server/db";
-import { browser, env } from "./client";
+import { browser, env, nexaBrowser } from "./client";
 import { codeFor, mail, mailTo, otherThan } from "./mail";
 import { type Arena, enter, makeNexa, makePerson, OTHER_PASSWORD, PASSWORD, type Person, sessionsOf, signedIn } from "./people";
 
@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 afterEach(() => void vi.restoreAllMocks());
 
-const ask = async (email: string) => (await browser().call("POST /senha/codigo", { body: { email } })).status;
+const ask = async (email: string, page = browser()) => (await page.call("POST /senha/codigo", { body: { email } })).status;
 const change = (email: string, codigo: string, senha: string, page = browser()) => page.call("POST /senha/nova", { body: { como: "codigo", email, codigo, senha } });
 
 describe("asking for a code", () => {
@@ -141,17 +141,20 @@ describe("the rules of a new password", () => {
   it("say who the person is only after the right code, and do not spend it", async () => {
     const manager = await makePerson(arena, "gestor");
     const nexa = await makeNexa();
-    for (const [email, short, refusal, long] of [
-      [manager.email, "rede alta9", refusals.senha_curta_gestor, "rede bem alta 9"],
-      [nexa.email, "rede alta 9999", refusals.senha_curta_nexa, "rede bem alta 9999"],
+    for (const [email, short, refusal, long, page] of [
+      [manager.email, "rede alta9", refusals.senha_curta_gestor, "rede bem alta 9", browser()],
+      [nexa.email, "rede alta 9999", refusals.senha_curta_nexa, "rede bem alta 9999", nexaBrowser()],
     ] as const) {
-      await ask(email);
+      await ask(email, page);
       const code = codeFor(email);
-      expect((await change(email, otherThan(code), short)).body.erro).toEqual(refusals.codigo);
+      expect((await change(email, otherThan(code), short, page)).body.erro).toEqual(refusals.codigo);
       // More refusals than the limit of errors: none of them counts, because the code was right.
-      for (let time = 0; time < 5; time++) expect((await change(email, code, short)).body.erro).toEqual(refusal);
-      expect((await change(email, code, long)).status).toBe(200);
+      for (let time = 0; time < 5; time++) expect((await change(email, code, short, page)).body.erro).toEqual(refusal);
+      expect((await change(email, code, long, page)).status).toBe(200);
     }
+    // Whoever takes care of Nexa is told of it, and nobody else.
+    expect(mailTo(nexa.email).map(({ subject }) => subject)).toEqual(["Código para criar uma senha nova", "Mudança na sua conta da Nexa"]);
+    expect(mailTo(manager.email)).toHaveLength(1);
   });
 
   it("refuse the current one, the ones many people use, and what is known about the person", async () => {

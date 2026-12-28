@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { readLogin, refusals, type signIn } from "@/contracts/acesso";
 import type * as z from "zod/mini";
 import { guarded } from "../../auth/attempts";
@@ -16,8 +16,11 @@ export async function findArena(db: Db, slug: string): Promise<{ id: string; nom
   return arena;
 }
 
-/** Whoever has no account goes through the same steps as who typed a wrong password: one count, one hash, one answer. */
-export async function enter(db: Db, env: Env, { arena: slug, login: typed, senha }: z.output<typeof signIn>, ip: string): Promise<Entry> {
+/**
+ * Whoever has no account goes through the same steps as who typed a wrong password: one count, one hash, one answer. At the
+ * panel (`nexa`) an account of an arena is no account, and in the app neither is one of Nexa.
+ */
+export async function enter(db: Db, env: Env, { arena: slug, login: typed, senha }: z.output<typeof signIn>, ip: string, nexa: boolean): Promise<Entry> {
   const arena = slug === undefined ? undefined : await findArena(db, slug);
   const login = readLogin(typed, slug);
   // A phone counts apart in each arena: errors in one never show in another.
@@ -27,7 +30,7 @@ export async function enter(db: Db, env: Env, { arena: slug, login: typed, senha
     const found =
       login &&
       (await withContext(db, { arenaId: arena?.id, readOnly: true }, (tx) =>
-        findAccount(tx, login.email ? and(eq(user.email, login.email), user.emailVerified) : eq(user.id, sql`conta_por_telefone(${login.telefone})`)),
+        findAccount(tx, and(eq(user.admin_nexa, nexa), login.email ? and(eq(user.email, login.email), user.emailVerified) : eq(user.id, sql`conta_por_telefone(${login.telefone})`))),
       ));
     const wrong = new Refusal(arena ? refusals.credencial_na_arena : refusals.credencial);
     if (!(await verifyPassword(found?.senha, senha)) || !found) throw wrong;
@@ -35,7 +38,7 @@ export async function enter(db: Db, env: Env, { arena: slug, login: typed, senha
     return withContext(db, {}, async (tx) => {
       const conta = await lockAccount(tx, found.id);
       // It changed while the hash was being calculated.
-      if (conta.senha !== found.senha) throw wrong;
+      if (conta.senha !== found.senha || conta.nexa !== nexa) throw wrong;
       const links = await linksOf(tx, conta.id);
       if (arena && !links.some(({ arena_id }) => arena_id === arena.id)) throw new Refusal(refusals.sem_vinculo);
       if (!conta.trocarSenha) return letIn(tx, env, conta, ip || null, links);
@@ -49,9 +52,10 @@ export async function enter(db: Db, env: Env, { arena: slug, login: typed, senha
   });
 }
 
-export function leave(db: Db, token: string, ip: string): Promise<void> {
+export function leave(db: Db, token: string, ip: string, nexa: boolean): Promise<void> {
   return withContext(db, {}, async (tx) => {
-    const [ended] = await tx.delete(session).where(eq(session.token, token)).returning({ conta: session.userId });
+    const ofThisAddress = inArray(session.userId, tx.select({ id: user.id }).from(user).where(eq(user.admin_nexa, nexa)));
+    const [ended] = await tx.delete(session).where(and(eq(session.token, token), ofThisAddress)).returning({ conta: session.userId });
     if (ended) await record(tx, ended.conta, ip || null, "saida");
   });
 }

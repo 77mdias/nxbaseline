@@ -2,7 +2,7 @@ import { type ErrorHandler, Hono } from "hono";
 import { routePath } from "hono/route";
 import type { ApiEnv } from "../env";
 import { log } from "../log";
-import { Refusal } from "../refusal";
+import { NOT_FOUND, Refusal } from "../refusal";
 import { fail } from "./access";
 import { refuseForeignOrigin } from "./origin";
 
@@ -24,7 +24,7 @@ export function createApi(): Hono<ApiEnv> {
     c.header("Cache-Control", "no-store");
   });
   api.use(refuseForeignOrigin);
-  api.notFound((c) => fail(c, "nao_encontrado", "Não encontrado."));
+  api.notFound((c) => fail(c, NOT_FOUND.codigo, NOT_FOUND.mensagem));
   api.onError(answerError);
   return api;
 }

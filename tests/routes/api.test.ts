@@ -35,8 +35,8 @@ describe("health", () => {
 });
 
 describe("routes that do not exist yet", () => {
-  it.each(["/api/v1/arena-exemplo/gestor/caixa", "/api/v1/nexa/arenas", "/api/outra"])("answers 404 on %s", async (path) => {
-    const response = await api.request(HOST + path, {}, {});
+  it.each(["/api/v1/arena-exemplo/gestor/caixa", "/api/outra"])("answers 404 on %s", async (path) => {
+    const response = await api.request(HOST + path, {}, { APP_URL: HOST, NEXA_URL: "https://nxbaseline-nexa.wdias.tech" });
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ erro: { codigo: "nao_encontrado" } });
   });

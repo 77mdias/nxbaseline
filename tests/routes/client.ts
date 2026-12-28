@@ -9,6 +9,8 @@ import type { Task } from "@/server/queues/task";
 import { hyperdrive } from "../db/connection";
 
 export const HOST = "https://nxbaseline.example";
+/** The panel of Nexa: the same API, at another address. */
+export const NEXA_HOST = "https://nxbaseline-nexa.example";
 
 /** What the queue got and `deliver` did not deliver yet. */
 export const queued: Task[] = [];
@@ -18,6 +20,8 @@ export const env = {
   DB_AUTH: hyperdrive("nx_auth"),
   BETTER_AUTH_SECRET: "invented-for-tests-invented-for-tests",
   CHAVE_HASH_V1: "invented-key-for-tests",
+  APP_URL: HOST,
+  NEXA_URL: NEXA_HOST,
   ENTRY_LIMIT_IP: { limit: async () => ({ success: true }) },
   TAREFAS: {
     send: async (task: Task) => void queued.push(task),
@@ -41,12 +45,12 @@ export type Reply = { status: number; body: Record<string, unknown> & Partial<Er
 const someAddress = () => `2001:db8:${randomBytes(4).toString("hex").match(/.{4}/g)?.join(":")}::1`;
 
 /** A browser: keeps the cookies it gets, and sends the origin of the page. Each one has its own address. */
-export function browser(ip = someAddress()) {
+export function browser(ip = someAddress(), host = HOST) {
   const jar = new Map<string, string>();
 
-  async function call(route: AccessRoute, { body, origin = HOST, env: other, params = {} }: Options = {}): Promise<Reply> {
+  async function call(route: AccessRoute, { body, origin = host, env: other, params = {} }: Options = {}): Promise<Reply> {
     const [method = "", path = ""] = route.split(" ");
-    const url = `${HOST}/api/v1${path.replace(/:(\w+)/g, (_all, name: string) => encodeURIComponent(params[name] ?? ""))}`;
+    const url = `${host}/api/v1${path.replace(/:(\w+)/g, (_all, name: string) => encodeURIComponent(params[name] ?? ""))}`;
     const headers = new Headers({ "CF-Connecting-IP": ip, "Content-Type": "application/json" });
     if (origin && method !== "GET") headers.set("Origin", origin);
     if (jar.size > 0) headers.set("Cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "));
@@ -73,6 +77,9 @@ export function browser(ip = someAddress()) {
   return { ip, jar, call };
 }
 export type Browser = ReturnType<typeof browser>;
+
+/** The same, with the panel of Nexa open. */
+export const nexaBrowser = (ip?: string) => browser(ip, NEXA_HOST);
 
 /** Every answer of every test has to be one that the contract foresees. */
 function expectContract(route: AccessRoute, status: number, body: Reply["body"]): void {

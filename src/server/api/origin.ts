@@ -1,5 +1,7 @@
 import type { MiddlewareHandler } from "hono";
+import { atNexa } from "../address";
 import type { ApiEnv } from "../env";
+import { NOT_FOUND, Refusal } from "../refusal";
 import { fail } from "./access";
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -17,5 +19,16 @@ export const refuseForeignOrigin: MiddlewareHandler<ApiEnv> = async (c, next) =>
     url.pathname.startsWith("/api/v1/webhooks/") ||
     c.req.header("Origin") === url.origin;
   if (!allowed) return fail(c, "sem_permissao", "Pedido recusado.");
+  await next();
+};
+
+/** First name of the routes about an account, and not about an arena: the only ones that both addresses have. */
+const OF_ACCOUNT: ReadonlySet<string | undefined> = new Set(["entrar", "sair", "senha", "2fa", "eu"]);
+
+/** `/nexa` only answers at the panel, and everything else only in the app: a new route is already on its side (A-09). */
+export const refuseOtherAddress: MiddlewareHandler<ApiEnv> = async (c, next) => {
+  const nexa = atNexa(c);
+  const name = c.req.path.split("/")[3];
+  if (!OF_ACCOUNT.has(name) && nexa !== (name === "nexa")) throw new Refusal(NOT_FOUND);
   await next();
 };

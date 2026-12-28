@@ -47,6 +47,22 @@ export const emailChanged = (): Message => ({
   ),
 });
 
+const NEXA_CHANGES = {
+  email: "O e-mail e a senha da sua conta no painel da Nexa acabaram de ser trocados. A partir de agora, este endereço não serve mais para entrar nem para recuperar a senha.",
+  senha: "A senha da sua conta no painel da Nexa acabou de ser trocada.",
+  segundo_fator: "O segundo fator da sua conta no painel da Nexa acabou de ser ligado em um aplicativo de autenticação.",
+};
+
+/** An account of Nexa reaches every arena, so it hears of every change of how it signs in. */
+export const nexaAccountChanged = (change: keyof typeof NEXA_CHANGES): Message => ({
+  subject: "Mudança na sua conta da Nexa",
+  text: letter(
+    NEXA_CHANGES[change],
+    "Foi você? Então está tudo certo.",
+    "Não foi você? Fale agora com quem cuida da Nexa com você: alguém pode estar usando a sua conta.",
+  ),
+});
+
 export const inviteCode = (arena: string, code: string): Message => ({
   subject: "Código para aceitar o convite",
   text: letter(

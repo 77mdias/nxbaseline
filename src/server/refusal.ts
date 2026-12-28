@@ -16,4 +16,6 @@ export class Refusal extends Error {
   }
 }
 
+export const NOT_FOUND = { codigo: "nao_encontrado", mensagem: "Não encontrado." } as const satisfies ErrorBody["erro"];
+
 export const NO_SESSION = { codigo: "sem_sessao", mensagem: "Entre para continuar." } as const satisfies ErrorBody["erro"];

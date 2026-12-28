@@ -1,7 +1,8 @@
-import { and, eq, gt, not, or, sql } from "drizzle-orm";
+import { and, eq, gt, not, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from "hono/cookie";
 import type { ArenaRole, Link } from "@/contracts/acesso";
+import { atNexa } from "../address";
 import { type Tx, withContext, withDb } from "../db";
 import { session, user } from "../db/schema";
 import type { ApiEnv, Env } from "../env";
@@ -108,10 +109,15 @@ declare module "hono" {
  */
 const passedSecondFactor = and(user.twoFactorEnabled, sql`${session.expiresAt} - ${session.createdAt} <= make_interval(hours => ${SESSION_HOURS.nexa + 1})`);
 
-/** Read from the database at every request: what ended, and a link that was taken away, stop at once. */
+/**
+ * Read from the database at every request: what ended, and a link that was taken away, stop at once. The cookie only goes
+ * to the address that made it, but someone can copy it: at the panel only an account of Nexa has a session, and in the app
+ * only one that is not (A-09).
+ */
 export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
   const token = await sessionToken(c);
   if (!token) return null;
+  const rightAccount = atNexa(c) ? and(user.admin_nexa, passedSecondFactor) : not(user.admin_nexa);
   return withDb(c.env.DB_AUTH, (db) =>
     withContext(db, { readOnly: true }, async (tx) => {
       const [found] = await tx
@@ -125,7 +131,7 @@ export async function readSession(c: Context<ApiEnv>): Promise<Session | null> {
         })
         .from(session)
         .innerJoin(user, eq(user.id, session.userId))
-        .where(and(eq(session.token, token), gt(session.expiresAt, sql`now()`), or(not(user.admin_nexa), passedSecondFactor)));
+        .where(and(eq(session.token, token), gt(session.expiresAt, sql`now()`), rightAccount));
       return found ? { ...found, vinculos: await linksOf(tx, found.contaId) } : null;
     }),
   );

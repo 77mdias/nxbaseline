@@ -11,14 +11,14 @@ import { user } from "../../db/schema";
 import { sendEmailTo } from "../../email";
 import type { Env } from "../../env";
 import { NO_SESSION, Refusal } from "../../refusal";
-import { checkNewPassword, type Entry, letIn, lockAccount, provisionalMadeAt, record } from "./conta";
+import { checkNewPassword, type Entry, letIn, lockAccount, provisionalMadeAt, realEmail, record } from "./conta";
 import { recoveryCode } from "./mensagens";
 
-/** Runs after the answer: only here it matters whether the e-mail has an account. */
-export async function sendRecoveryCode(env: Env, email: string): Promise<void> {
+/** Runs after the answer: only here it matters whether the e-mail has an account, and whether it is one of this address. */
+export async function sendRecoveryCode(env: Env, email: string, nexa: boolean): Promise<void> {
   const code = await withDb(env.DB_AUTH, (db) =>
     withContext(db, {}, async (tx) => {
-      const [conta] = await tx.select({ id: user.id }).from(user).where(and(eq(user.email, email), user.emailVerified));
+      const [conta] = await tx.select({ id: user.id }).from(user).where(and(eq(user.email, email), user.emailVerified, eq(user.admin_nexa, nexa)));
       return conta && createCode(tx, env, ["recuperar", email], conta.id);
     }),
   );
@@ -27,13 +27,15 @@ export async function sendRecoveryCode(env: Env, email: string): Promise<void> {
 
 type NewPassword = z.output<typeof newPasswordRequest>;
 
-export function recover(db: Db, env: Env, { email, codigo, senha }: Extract<NewPassword, { como: "codigo" }>, ip: string): Promise<Entry> {
+export function recover(db: Db, env: Env, { email, codigo, senha }: Extract<NewPassword, { como: "codigo" }>, ip: string, nexa: boolean): Promise<Entry> {
   const purpose: Purpose = ["recuperar", email];
   return guarded(db, env, { parts: ["codigo", ...purpose], sliding: true }, ip, () =>
     withContext(db, {}, async (tx) => {
       const code = await findCode(tx, env, purpose, codigo);
       if (!code?.conta_id) throw new Refusal(refusals.codigo);
       const conta = await lockAccount(tx, code.conta_id);
+      // The e-mail may have changed while this code was being made: the old address opens nothing any more.
+      if (conta.nexa !== nexa || realEmail(conta) !== email) throw new Refusal(refusals.codigo);
       await checkNewPassword(tx, conta, senha);
       if (!(await spendCode(tx, code.id))) throw new Refusal(refusals.codigo);
       await replacePassword(tx, env, conta.id, await hashPassword(senha));
