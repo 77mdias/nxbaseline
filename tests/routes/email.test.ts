@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maskEmail, refusals } from "@/contracts/acesso";
+import { SUPPORT_CONTACT } from "@/lib/support";
 import { sql } from "drizzle-orm";
 import { asApp } from "../db/connection";
 import { makeArena, only, owner } from "../db/fixtures";
@@ -40,6 +41,7 @@ describe("changing the e-mail", () => {
 
     const [notice] = mailTo(person.email);
     expect(notice?.subject).toBe("O e-mail da sua conta mudou");
+    expect(notice?.text).toContain(SUPPORT_CONTACT);
     expect(notice?.text).not.toContain(email);
     expect(await owner`select evento from registros_acesso where conta_id = ${person.conta} and evento like '%trocad%' order by evento`).toMatchObject([{ evento: "email_trocado" }, { evento: "senha_trocada" }]);
   });

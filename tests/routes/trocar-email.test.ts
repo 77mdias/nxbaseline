@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMAIL_CHANGE_REASONS, refusals } from "@/contracts/acesso";
+import { SUPPORT_CONTACT } from "@/lib/support";
 import { createCode } from "@/server/auth/codes";
 import { asAuth, hyperdrive } from "../db/connection";
 import { makeArena, makeLink, makePerson as makeRecord, only, owner } from "../db/fixtures";
@@ -77,6 +78,7 @@ describe("changing a lost e-mail", () => {
 
     const notice = mailTo(person.email).at(-1);
     expect(notice?.subject).toBe("O e-mail da sua conta mudou");
+    expect(notice?.text).toContain(SUPPORT_CONTACT);
     expect(notice?.text).not.toContain(email);
     expect(mailTo(email)).toEqual([]);
 
