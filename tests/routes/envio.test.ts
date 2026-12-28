@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeArena, owner } from "../db/fixtures";
-import { type Browser, browser, type Reply } from "./client";
-import { codeFor, mail } from "./mail";
-import { type Arena, emailOf, enter, makePerson, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
+import { createCode } from "@/server/auth/codes";
+import { asAuth } from "../db/connection";
+import { hashOf, makeArena, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
+import { type Browser, browser, env, type Reply } from "./client";
+import { codeFor, mail, mailTo } from "./mail";
+import { type Arena, emailOf, enter, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -13,8 +15,10 @@ vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmai
  */
 
 let arena: Arena;
+let manager: Browser;
 beforeEach(async () => {
   arena = await makeArena();
+  manager = await signedIn((await makePerson(arena, "gestor")).email);
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -26,6 +30,7 @@ type Case = {
   saved: (person: Person, email: string) => Promise<unknown>;
 };
 
+const rolesOf = ({ pessoa }: Person) => owner`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`;
 const codesOf = async ({ conta }: Person) => (await owner`select from verification where conta_id = ${conta}`).length;
 
 const cases: Case[] = [
@@ -49,6 +54,53 @@ const cases: Case[] = [
     },
     saved: async ({ conta }, email) => ({ changed: (await emailOf(conta)) === email, enters: (await enter(browser(), email, OTHER_PASSWORD)).status }),
   },
+  {
+    route: "POST /:arena/convites/:token/codigo, for a new account",
+    run: async (_person, _page, email) => {
+      const token = await makeToken(arena, await makeRecord(arena, somePhone()));
+      const reply = await browser().call("POST /:arena/convites/:token/codigo", { params: { arena: arena.slug, token }, body: { email } });
+      return { reply, secrets: [email, codeFor(email), token] };
+    },
+    saved: async (_person, email) => (await owner`select from "user" where email = ${email}`).length,
+  },
+  {
+    route: "POST /:arena/convites/:token/codigo, for an account that exists",
+    run: async (person, page) => {
+      // The masked address in the answer has the first and the last letter.
+      const address = `n${randomUUID()}o@exemplo.example`;
+      await owner`update "user" set email = ${address} where id = ${person.conta}`;
+      const token = await makeToken(arena, await makeRecord(arena, somePhone()));
+      const reply = await page.call("POST /:arena/convites/:token/codigo", { params: { arena: arena.slug, token }, body: {} });
+      return { reply, secrets: [address, codeFor(address), token] };
+    },
+    saved: codesOf,
+  },
+  {
+    route: "POST /:arena/gestor/equipe, inviting",
+    run: async (_person, _page, email) => {
+      const reply = await manager.call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "convidar", nome: "Pessoa Convidada", email, maior_de_18: true, senha: PASSWORD } });
+      return { reply, secrets: [email, "Pessoa Convidada", /convite\/([\w-]+)/.exec(mailTo(email)[0]?.text ?? "")?.[1] ?? "no link"] };
+    },
+    saved: async (_person, email) => (await owner`select from convites c join pessoas p on p.id = c.pessoa_id where p.email_contato = ${email} and c.anulado_em is null`).length,
+  },
+  {
+    route: "POST /:arena/gestor/equipe, promoting, which goes through the queue",
+    run: async ({ pessoa, email }) => ({
+      reply: await manager.call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "promover", pessoa_id: pessoa, senha: PASSWORD } }),
+      secrets: [email],
+    }),
+    saved: rolesOf,
+  },
+  {
+    route: "POST /:arena/convites/:token, as a manager, which goes through the queue",
+    run: async ({ pessoa, conta, email }, page) => {
+      const token = await makeToken(arena, pessoa, "gestor");
+      const codigo = await asAuth({}, (tx) => createCode(tx, env, ["aceitar_convite", hashOf(token), conta], conta));
+      const body = { como: "conta", codigo, senha: OTHER_PASSWORD, maior_de_18: true };
+      return { reply: await page.call("POST /:arena/convites/:token", { params: { arena: arena.slug, token }, body }), secrets: [email, codigo, token] };
+    },
+    saved: rolesOf,
+  },
 ];
 
 describe("a message that fails", () => {
@@ -60,7 +112,10 @@ describe("a message that fails", () => {
       const page = await signedIn(person.email);
       // The masked address in the answer is the same for both.
       const email = `n${randomUUID()}o@exemplo.example`;
-      if (!works) mail.mockImplementation(async (_env, { to, text }) => Promise.reject(new Error(`refused: ${to} ${text}`)));
+      if (!works) {
+        mail.mockImplementation(async (_env, { to, text }) => Promise.reject(new Error(`refused: ${to} ${text}`)));
+        vi.spyOn(env.TAREFAS, "sendBatch").mockRejectedValue(new Error(`refused: ${person.email}`));
+      }
       const { reply, secrets } = await run(person, page, email);
       mail.mockImplementation(async () => {});
       const { status, body } = reply;
