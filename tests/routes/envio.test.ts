@@ -5,7 +5,7 @@ import { asAuth } from "../db/connection";
 import { hashOf, makeArena, makePerson as makeRecord, owner, somePhone } from "../db/fixtures";
 import { type Browser, browser, env, type Reply } from "./client";
 import { codeFor, mail, mailTo } from "./mail";
-import { type Arena, emailOf, enter, makePerson, makeToken, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
+import { type Arena, emailOf, enter, makeNexa, makePerson, makeToken, nexaSignedIn, OTHER_PASSWORD, PASSWORD, type Person, signedIn } from "./people";
 
 vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmailTo: (await import("./mail")).mail }));
 
@@ -16,9 +16,11 @@ vi.mock("@/server/email", async (original) => ({ ...(await original()), sendEmai
 
 let arena: Arena;
 let manager: Browser;
+let panel: Browser;
 beforeEach(async () => {
   arena = await makeArena();
   manager = await signedIn((await makePerson(arena, "gestor")).email);
+  ({ page: panel } = await nexaSignedIn(await makeNexa()));
 });
 afterEach(() => void vi.restoreAllMocks());
 
@@ -32,6 +34,9 @@ type Case = {
 
 const rolesOf = ({ pessoa }: Person) => owner`select papel from vinculos where pessoa_id = ${pessoa} and situacao = 'ativo' order by papel`;
 const codesOf = async ({ conta }: Person) => (await owner`select from verification where conta_id = ${conta}`).length;
+
+const openInvites = async (_person: unknown, email: string) => (await owner`select from convites c join pessoas p on p.id = c.pessoa_id where p.email_contato = ${email} and c.anulado_em is null`).length;
+const tokenIn = (email: string) => /convite\/([\w-]+)/.exec(mailTo(email)[0]?.text ?? "")?.[1] ?? "no link";
 
 const cases: Case[] = [
   {
@@ -79,9 +84,9 @@ const cases: Case[] = [
     route: "POST /:arena/gestor/equipe, inviting",
     run: async (_person, _page, email) => {
       const reply = await manager.call("POST /:arena/gestor/equipe", { params: { arena: arena.slug }, body: { acao: "convidar", nome: "Pessoa Convidada", email, maior_de_18: true, senha: PASSWORD } });
-      return { reply, secrets: [email, "Pessoa Convidada", /convite\/([\w-]+)/.exec(mailTo(email)[0]?.text ?? "")?.[1] ?? "no link"] };
+      return { reply, secrets: [email, "Pessoa Convidada", tokenIn(email)] };
     },
-    saved: async (_person, email) => (await owner`select from convites c join pessoas p on p.id = c.pessoa_id where p.email_contato = ${email} and c.anulado_em is null`).length,
+    saved: openInvites,
   },
   {
     route: "POST /:arena/gestor/equipe, promoting, which goes through the queue",
@@ -100,6 +105,34 @@ const cases: Case[] = [
       return { reply: await page.call("POST /:arena/convites/:token", { params: { arena: arena.slug, token }, body }), secrets: [email, codigo, token] };
     },
     saved: rolesOf,
+  },
+  {
+    route: "POST /nexa/arenas, inviting the first manager",
+    run: async (_person, _page, email) => {
+      const slug = `arena-${randomUUID().slice(0, 8)}`;
+      const body = { organizacao: { tipo: "nova", nome: "Organização Exemplo", plano: "pro" }, nome: "Arena Exemplo", slug, gestor: { nome: "Pessoa Convidada", email } };
+      const reply = await panel.call("POST /nexa/arenas", { body });
+      // What was made has its own ids and dates.
+      return { reply: { ...reply, body: Object.fromEntries(Object.keys(reply.body.arena as object).map((name) => [name, true])) }, secrets: [email, slug, "Pessoa Convidada", tokenIn(email)] };
+    },
+    saved: openInvites,
+  },
+  {
+    route: "PATCH /nexa/arenas/:id, inviting again",
+    run: async (_person, _page, email) => {
+      const { id, slug } = await makeArena();
+      const reply = await panel.call("PATCH /nexa/arenas/:id", { params: { id }, body: { gestor: { nome: "Pessoa Convidada", email } } });
+      return { reply: { ...reply, body: Object.fromEntries(Object.keys(reply.body.arena as object).map((name) => [name, true])) }, secrets: [email, slug, "Pessoa Convidada", tokenIn(email)] };
+    },
+    saved: openInvites,
+  },
+  {
+    route: "POST /nexa/contas/trocar-email, which tells the old address",
+    run: async (person, _page, email) => ({
+      reply: await panel.call("POST /nexa/contas/trocar-email", { body: { email_atual: person.email, email_novo: email, motivo: "perdeu_acesso" } }),
+      secrets: [person.email, email],
+    }),
+    saved: async ({ conta }, email) => (await emailOf(conta)) === email,
   },
 ];
 
