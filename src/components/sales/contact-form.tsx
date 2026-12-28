@@ -36,7 +36,7 @@ function read(form: HTMLFormElement): DemoRequestBody {
 }
 
 export function ContactForm() {
-  // Off until the script runs: a native submit would put the contact in the address of the page.
+  // Off until the script runs. A native submit would reach nothing, and `post` keeps the contact out of the address.
   const ready = useHydrated();
   const [state, setState] = useState<"open" | "sending" | "sent">("open");
   const [errors, setErrors] = useState<Errors>({});
@@ -87,7 +87,9 @@ export function ContactForm() {
     if (typeof outcome === "object") return showErrors(outcome.campos);
     flushSync(() => {
       setState(outcome === "sent" ? "sent" : "open");
-      if (outcome !== "sent") setProblem(outcome);
+      // What was sent, because the choice can change while the answer does not come.
+      if (outcome === "sent") setByEmail(body.contato_tipo === "email");
+      else setProblem(outcome);
     });
     (outcome === "sent" ? done : button).current?.focus();
   }
@@ -125,7 +127,7 @@ export function ContactForm() {
   }
 
   return (
-    <form className="lead" noValidate onChange={recheck} onSubmit={submit} ref={form}>
+    <form className="lead" method="post" noValidate onChange={recheck} onSubmit={submit} ref={form}>
       <UnderConstruction />
       <div className="fields">
         <TextField autoComplete="name" error={errors.nome} label="Seu nome" maxLength={MAX_LENGTH.nome} name="nome" required />

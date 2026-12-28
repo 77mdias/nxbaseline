@@ -124,6 +124,17 @@ describe("sending", () => {
     expect(await screen.findByText("Pedido recebido.")).toBeTruthy();
   });
 
+  it("confirms the contact that was sent, even if the choice changed on the way", async () => {
+    const pending = Promise.withResolvers<Response>();
+    request.mockReturnValueOnce(pending.promise);
+    render(<ContactForm />);
+    await fillIn();
+    await user.click(button());
+    await user.click(screen.getByRole("radio", { name: "E-mail" }));
+    pending.resolve(Response.json({ recebido: true }, { status: 201 }));
+    expect(await screen.findByText("A gente responde no seu WhatsApp em até 1 dia útil.")).toBeTruthy();
+  });
+
   const FAILED = "Não deu para enviar. O que você escreveu continua aqui. Tente de novo em alguns minutos.";
   it.each([
     ["429", () => answer(429), "Muitas tentativas. Espere um minuto e tente de novo."],

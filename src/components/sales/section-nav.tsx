@@ -33,8 +33,16 @@ export function SectionNav() {
       setOpen(false);
       button.current?.focus();
     };
+    // Also on a link of the menu, and on "Quero conhecer", whose form would stay under it.
+    const closeOnClick = (event: MouseEvent) => {
+      if (!button.current?.contains(event.target as Node)) setOpen(false);
+    };
     document.addEventListener("keydown", closeOnEsc);
-    return () => document.removeEventListener("keydown", closeOnEsc);
+    document.addEventListener("click", closeOnClick);
+    return () => {
+      document.removeEventListener("keydown", closeOnEsc);
+      document.removeEventListener("click", closeOnClick);
+    };
   }, [open]);
 
   return (
@@ -52,7 +60,7 @@ export function SectionNav() {
       </button>
       <nav aria-label="Seções" id="menu">
         {SECTIONS.map(({ id, label }) => (
-          <a aria-current={id === current ? "true" : undefined} href={`#${id}`} key={id} onClick={() => setOpen(false)}>
+          <a aria-current={id === current ? "true" : undefined} href={`#${id}`} key={id}>
             {label}
           </a>
         ))}
