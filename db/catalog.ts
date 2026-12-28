@@ -1,4 +1,4 @@
-import type { Sql } from "./connection";
+import type postgres from "postgres";
 
 /** Closed list of tables that serve every arena. Any other table must have `arena_id`. */
 const GLOBAL_TABLES = [
@@ -34,6 +34,7 @@ const FUNCTIONS: Record<string, string[]> = {
   "conferir_vinculo_do_app()": [],
   "conferir_conta_do_vinculo()": [],
   "arena_por_slug(text)": ["nx_app", "nx_auth"],
+  "tem_migrations(text[])": ["nx_app", "nx_auth"],
   "preparar_provisoria(uuid, text)": ["nx_app"],
   "gestores_da_arena()": ["nx_app"],
   "meus_vinculos()": ["nx_auth"],
@@ -48,15 +49,17 @@ const FUNCTIONS: Record<string, string[]> = {
 };
 
 /**
- * Reads the Postgres catalog and says, in words, which isolation rules a schema breaks. It checks only
- * what exists: while there is no `nx_app` role, the rules about it find nothing.
+ * Reads the Postgres catalog and says, in words, which isolation rules a schema breaks. The tests and every deploy
+ * run it, because a permission given by hand after the migrations would go unnoticed. It checks only what exists:
+ * while there is no `nx_app` role, the rules about it find nothing.
  * shortcut: a policy only has to mention `arena_atual()`; whether it isolates is for the tests with two arenas.
  */
-export async function catalogViolations(sql: Sql, schema: string): Promise<string[]> {
+export async function catalogViolations(sql: postgres.ISql, schema: string): Promise<string[]> {
   const allowed = Object.entries(FUNCTIONS).map(([signature, roles]) => ({ signature, roles }));
   const rows = await sql<{ violation: string }[]>`
     with functions as (
       select p.oid, p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as signature, p.prosqlbody is not null as names_resolved,
+             p.prosecdef as as_owner, p.proowner as owner,
              -- Not an empty path: with it, types come first from the temporary schema, which is of whoever calls.
              coalesce(p.proconfig, '{}') @> array['search_path=pg_catalog, pg_temp'] as fixed_path
       from pg_proc p where p.pronamespace = ${schema}::regnamespace
@@ -132,12 +135,13 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
     union all
     -- A body written with "return" instead of a string had its names resolved when it was created.
     select signature || ': sem search_path = pg_catalog, pg_temp'
-    from functions where not fixed_path and not names_resolved
+    from functions where not fixed_path and (as_owner or not names_resolved)
 
     union all
     select rolname || ': pode criar no banco, nem que seja temporário'
-    from pg_roles where rolname = any (${APP_ROLES}) and (
-      has_database_privilege(oid, current_database(), 'temporary, create') or has_schema_privilege(oid, ${schema}::regnamespace, 'create')
+    from pg_roles r where rolname = any (${APP_ROLES}) and (
+      rolcreatedb or rolcreaterole or has_database_privilege(oid, current_database(), 'temporary, create')
+      or exists (select from pg_namespace n where has_schema_privilege(r.oid, n.oid, 'create'))
     )
 
     union all
@@ -151,7 +155,28 @@ export async function catalogViolations(sql: Sql, schema: string): Promise<strin
 
     union all
     select rolname || ': papel do app ignora a RLS'
-    from pg_roles where rolname = any (${APP_ROLES}) and (rolbypassrls or rolsuper)
+    from pg_roles where rolname = any (${APP_ROLES}) and (rolbypassrls or rolsuper or rolreplication)
+
+    union all
+    -- Only nx_auth reaches it, with "set local role". Signing in with it would skip the session and the second factor.
+    select rolname || ': pode fazer login'
+    from pg_roles where rolname = 'nx_nexa' and rolcanlogin
+
+    union all
+    -- Whoever belongs to another role can become it, with all it reaches: the owner, or the group of a cloud provider.
+    select r.rolname || ': faz parte de outro papel'
+    from pg_auth_members m
+    join pg_roles r on r.oid = m.member and r.rolname = any (${APP_ROLES})
+    join pg_roles g on g.oid = m.roleid
+    where not (r.rolname = 'nx_auth' and g.rolname = 'nx_nexa' and not m.admin_option)
+
+    union all
+    -- The functions read across arenas as the owner, and the forced RLS applies to the owner too. Says no name: logs are public.
+    select 'dono do banco: sem BYPASSRLS'
+    where exists (
+      select from pg_roles where not rolbypassrls and not rolsuper
+        and (rolname = current_user or oid in (select owner from tables union select owner from functions where as_owner))
+    )
 
     union all
     select name || ': pertence a ' || r.rolname

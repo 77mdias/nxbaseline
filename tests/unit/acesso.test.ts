@@ -40,6 +40,13 @@ describe("examples", () => {
   });
 });
 
+it("accepts an e-mail with a suffix, as another address", () => {
+  for (const email of ["socia+nexa@gmail.example", "socia+gestora@gmail.example"]) {
+    expect(checkBody(recoveryRequest, { email: email.toUpperCase() })).toEqual({ pedido: { email } });
+    expect(readLogin(email)).toEqual({ email });
+  }
+});
+
 describe("what would tell that an account exists", () => {
   it("a temporary password has one refusal, without room for a reason", () => {
     const body = { erro: refusals.provisoria };
