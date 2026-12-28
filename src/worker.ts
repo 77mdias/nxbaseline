@@ -40,6 +40,8 @@ export default {
     const secured = withSecurityHeaders(response, csp);
     // Here and not in `public/_headers`, where the rule would also keep the 404 of a missing font.
     if (response.status < 400 && /^\/fonts\/[^/]+\.woff2$/.test(url.pathname)) secured.headers.set("Cache-Control", FONT_CACHE);
+    // The address of an invite has its token: not even our own pages and files get it. In any status, and only here.
+    if (/^\/[^/]+\/convite\/[^/]/.test(url.pathname)) secured.headers.set("Referrer-Policy", "no-referrer");
     return hideStaging(secured, env.AMBIENTE);
   },
   queue: (batch, env) => consumeTasks(batch, env),

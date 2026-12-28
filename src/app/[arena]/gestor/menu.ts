@@ -9,6 +9,8 @@ import { torneios } from "./torneios/menu";
 import { turmas } from "./turmas/menu";
 import { unidades } from "./unidades/menu";
 
-const items: MenuItem[] = [turmas, pessoas, cobrancas, caixa, repasses, torneios, cadastros, recebimento, unidades];
+const hoje: MenuItem = { label: "Hoje", segment: "", ready: true, icon: "home" };
+
+const items: MenuItem[] = [hoje, turmas, pessoas, cobrancas, caixa, repasses, torneios, cadastros, recebimento, unidades];
 
 export const menu = items.filter((item) => item.ready);

@@ -1,15 +1,12 @@
-import Link from "next/link";
+"use client";
 
-/** Replaces the framework page, whose inline styles the Content-Security-Policy blocks. */
+import { OutOfBounds } from "@/components/entry/out-of-bounds";
+import { useHydrated } from "@/components/use-hydrated";
+
+/**
+ * Also the 404 of the landing, saved as a file without scripts: there the way out is the landing itself, because it
+ * goes on air before the sign-in. Here the script runs, and the way out is the person's own start.
+ */
 export default function NotFound() {
-  return (
-    <main className="mx-auto grid min-h-dvh max-w-2xl content-center gap-4 p-6">
-      <h1 className="ds-text-display">Página não encontrada</h1>
-      <p>
-        <Link className="text-brand underline" href="/">
-          Voltar ao início
-        </Link>
-      </p>
-    </main>
-  );
+  return <OutOfBounds reason="Esta página não existe ou mudou de endereço." start={useHydrated() ? "/entrar" : "/"} />;
 }

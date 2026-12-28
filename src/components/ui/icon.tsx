@@ -18,6 +18,14 @@ const DRAWINGS = {
     </>
   ),
   menu: <path d="M3 7h18M3 17h18" />,
+  forward: <path d="M4 12h16M14 6l6 6-6 6" />,
+  person: (
+    <>
+      <circle cx="12" cy="8" r="4.5" />
+      <path d="M3.5 21.5c.5-4.5 4-7 8.5-7s8 2.5 8.5 7" />
+    </>
+  ),
+  home: <path d="M3 11 12 3.5 21 11M5.5 9.5V20.5h13V9.5M10 20.5v-6h4v6" />,
   calendar: (
     <>
       <rect height="16" rx="2" width="18" x="3" y="5" />

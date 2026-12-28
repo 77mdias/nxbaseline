@@ -125,7 +125,10 @@ it("has its own 404 page, and publishes nothing but the files of the site", asyn
   for (const path of ["/nao-existe", "/arena-exemplo/gestor", "/_headers", "/.vite/manifest.json", "/landing/PROMPTS.md"]) {
     const response = await fetch(origin + path);
     expect(response.status).toBe(404);
-    expect(await response.text()).toContain("Página não encontrada");
+    const html = await response.text();
+    expect(html).toContain("Bola fora.");
+    // The way out of the file is the landing: the sign-in is not on air with it.
+    expect(html).toMatch(/<a [^>]*href="\/"[^>]*>Ir para o início<\/a>/);
   }
 });
 
