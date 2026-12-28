@@ -98,11 +98,11 @@ export function RegisterArena({ host, organizations }: RegisterArenaProps) {
                 <input name="organizacao.tipo" type="hidden" value="nova" />
               )}
               {/* By style, so that a choice made before the script runs counts. What was typed in the other one stays in the form. */}
-              <div className="grid gap-5 group-has-[[value=existente]:checked]:hidden">
+              <div className="grid gap-5 group-has-[[value=existente]:checked]/part:hidden">
                 <TextField autoComplete="off" error={errors["organizacao.nome"]} label="Nome da organização" name="organizacao.nome" required />
                 <RadioField error={errors["organizacao.plano"]} label="Plano" name="organizacao.plano" options={PLAN_OPTIONS} required />
               </div>
-              <div className="hidden group-has-[[value=existente]:checked]:block">
+              <div className="hidden group-has-[[value=existente]:checked]/part:block">
                 <SelectField defaultValue="" error={errors["organizacao.id"]} label="Qual organização?" name="organizacao.id" required>
                   <option value="">Escolha</option>
                   {organizations.map(({ id, nome, plano }) => (

@@ -80,6 +80,29 @@ it("opens the entrance, and gives nothing of a panel nor a page to keep to whoev
   }
 });
 
+it("shows the panel of Nexa like any page that does not exist, at an address that is not its own", async () => {
+  for (const path of ["/nexa", "/nexa/entrar?aviso=sessao", "/nexa/arenas", "/nexa/arenas/nova", "/nexa/arenas/um-id", "/nexa/contas"]) {
+    const response = await fetch(origin + path, { redirect: "manual" });
+    expect([path, response.status]).toEqual([path, 404]);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const html = await response.text();
+    expect(html).toMatch(/<h1[^>]*>Bola fora\./);
+    expect(html).not.toMatch(/Painel da Nexa|· Nexa|Trocar e-mail|Cadastrar arena/);
+  }
+});
+
+it("sends what draws the QR to no other page", async () => {
+  const dir = "dist/client/_next/static";
+  const scripts = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".js"));
+  const encoder = scripts.filter((file) => readFileSync(`${dir}/${file}`, "utf8").includes("uqr only supports"));
+  expect(encoder).toHaveLength(1);
+  // Another page would have to name it, in its HTML or in a script of its own.
+  const name = encoder[0]?.split("/").at(-1) ?? "";
+  for (const path of ["/", "/privacidade", "/entrar?aviso=sessao", "/arena-exemplo/convite/um-token"]) {
+    expect(await (await fetch(origin + path)).text()).not.toContain(name);
+  }
+});
+
 it("serves the hashed files with a long cache, but not the 404 of a missing one", async () => {
   const html = await (await fetch(origin)).text();
   const script = /\/_next\/static\/[^"']+\.js/.exec(html)?.[0];

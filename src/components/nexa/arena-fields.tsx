@@ -47,7 +47,7 @@ export const invited = (email: string) => `Convite enviado para ${email}. Não c
 
 /** One of the parts of a long form. */
 export const Part = ({ title, children }: { title: string; children: ReactNode }) => (
-  <fieldset className="group min-w-0 border-t-2 border-border pt-5">
+  <fieldset className="group/part min-w-0 border-t-2 border-border pt-5">
     <legend className="ds-text-h-card float-left mb-4 w-full">{title}</legend>
     <div className="clear-both grid gap-5">{children}</div>
   </fieldset>
