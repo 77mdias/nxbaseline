@@ -16,6 +16,10 @@ export interface Env {
   BETTER_AUTH_SECRET: string;
   /** Key of the hashes in `tentativas_login`. */
   CHAVE_HASH_V1: string;
+  /** Where people open the app, for the links in messages: scheme and host, with no slash at the end. */
+  APP_URL: string;
+  /** The same, for the Nexa panel. */
+  NEXA_URL: string;
   /** Where development e-mails go. Only compose.yaml fills it in. */
   MAILPIT_URL?: string;
   /** Only the landing has the next two. */

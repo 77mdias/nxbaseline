@@ -10,7 +10,7 @@ services:
       dockerfile: docker/Dockerfile
     init: true
     ports:
-      - "127.0.0.1:${APP_PORT:-0}:3000"
+      - "127.0.0.1:${APP_PORT}:3000"
     environment:
       DATABASE_URL_OWNER: *database-url
       # The same roles as in production, so the isolation between arenas works here too. `pnpm db:seed` sets the passwords.
@@ -20,6 +20,10 @@ services:
       BETTER_AUTH_SECRET: segredo-de-brincadeira-que-nao-protege-nada
       CHAVE_HASH_V1: chave-de-brincadeira-que-nao-protege-nada
       MAILPIT_URL: http://mail:8025
+      # The app cannot see which port Docker published, so the wrapper has to choose it: with a random one, every link
+      # in an e-mail would be wrong.
+      APP_URL: http://localhost:${APP_PORT:?rode pelo ./wt-run.sh, que escolhe a porta}
+      NEXA_URL: http://nexa.localhost:${APP_PORT}
     depends_on:
       db: { condition: service_healthy }
       mail: { condition: service_started }

@@ -46,10 +46,12 @@ describe("seeing an invite", () => {
 
   it("answers the same for one that is used, voided, expired, of another arena or made up, in every route", async () => {
     const other = await makeArena();
-    const [used, voided, expired] = await Promise.all([1, 2, 3].map(async () => makeToken(arena, await makeRecord(arena, somePhone()))));
+    const [used, voided] = await Promise.all([1, 2].map(async () => makeToken(arena, await makeRecord(arena, somePhone()))));
+    // Born like that, because the term of an invite never changes.
+    const term = { criado_em: new Date(Date.now() - 7 * 24 * 3_600_000), expira_em: new Date(Date.now() - 1000) };
+    const expired = await makeToken(arena, await makeRecord(arena, somePhone()), "aluno", term);
     await owner`update convites set aceito_em = now() where token_hash = ${hashOf(used ?? "")}`;
     await owner`update convites set anulado_em = now() where token_hash = ${hashOf(voided ?? "")}`;
-    await owner`update convites set criado_em = now() - interval '7 days', expira_em = now() where token_hash = ${hashOf(expired ?? "")}`;
     const cases = [at(used), at(voided), at(expired), at("inventado"), at(token, other), { arena: "nao-existe", token }];
     for (const params of cases) {
       for (const reply of [await browser().call("GET /:arena/convites/:token", { params }), await ask({ email }, browser(), params), await accept(byPhone, browser(), params)]) {

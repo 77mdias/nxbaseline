@@ -416,18 +416,20 @@ export const accessRoutes = {
     resposta: done,
     erros: ["validacao", ...IN_ARENA, "conflito", "muitas_tentativas"],
   },
+  /** Also voids the open invites for a manager. */
   "DELETE /:arena/gestor/equipe/:pessoa_id": { resposta: done, erros: [...IN_ARENA, "conflito"] },
 
   "GET /nexa/arenas": { resposta: z.strictObject({ arenas: z.array(nexaArena) }), erros: IN_NEXA },
+  /** This one and the next send the invite of the first manager by e-mail, which has a limit. */
   "POST /nexa/arenas": {
     pedido: newArena,
     resposta: z.strictObject({ arena: nexaArena }),
-    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito"],
+    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito", "muitas_tentativas"],
   },
   "PATCH /nexa/arenas/:id": {
     pedido: arenaCorrection,
     resposta: z.strictObject({ arena: nexaArena }),
-    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito"],
+    erros: ["validacao", ...IN_NEXA, "nao_encontrado", "conflito", "muitas_tentativas"],
   },
   "POST /nexa/contas/trocar-email": {
     pedido: lostEmailChange,
