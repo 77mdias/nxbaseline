@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname } from "node:path";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { unstable_readConfig as readConfig } from "wrangler";
 import { migrationVersions } from "../../db/migrations";
 import { openRoles } from "../../db/seed/index.ts";
 import { deploy, type Outside } from "../../scripts/deploy";
@@ -253,8 +252,9 @@ describe("the code stays as it was", () => {
     expect(error).toContain("falta gravar no Worker app-de-prova: EMAIL_PERMITIDOS");
   });
 
-  it.each(["homologacao", "producao"])("while %s has no Hyperdrive in wrangler.jsonc", async (env) => {
-    const { error, calls } = await attempt({ config: readConfig({ config: "wrangler.jsonc", env }) });
+  it("while the environment has no Hyperdrive in wrangler.jsonc", async () => {
+    const hyperdrive = config.hyperdrive.map(({ binding }) => ({ binding, id: "PENDENTE" }));
+    const { error, calls } = await attempt({ config: { ...config, hyperdrive } });
     expect(error).toBe("falta em wrangler.jsonc o id do Hyperdrive de DB_APP e DB_AUTH.");
     expect(calls).toEqual([]);
   });
