@@ -20,8 +20,8 @@ export type Role =
 
 const declaredRoles = new WeakMap<object, readonly Role[]>();
 
-export function fail(c: Context, codigo: ErrorCode, mensagem: string): Response {
-  return c.json({ erro: { codigo, mensagem } } satisfies ErrorBody, ERROR_STATUS[codigo]);
+export function fail(c: Context, codigo: ErrorCode, mensagem: string, campos?: Record<string, string>): Response {
+  return c.json({ erro: { codigo, mensagem, campos } } satisfies ErrorBody, ERROR_STATUS[codigo]);
 }
 
 /** First handler of every route. A route without it fails `tests/unit/guards.test.ts`. */
