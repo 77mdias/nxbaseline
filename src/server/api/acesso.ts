@@ -5,6 +5,7 @@ import {
   type AccessRoute,
   emailChange,
   emailCodeRequest,
+  maskEmail,
   newPasswordRequest,
   recoveryRequest,
   refusals,
@@ -19,7 +20,7 @@ import type { ApiEnv } from "../env";
 import { log } from "../log";
 import { Refusal } from "../refusal";
 import type { Entry } from "../services/acesso/conta";
-import { changeEmail, sendEmailCode } from "../services/acesso/email";
+import { changeEmail, prepareEmailCode } from "../services/acesso/email";
 import { enter, findArena, leave } from "../services/acesso/entrar";
 import { emailChanged } from "../services/acesso/mensagens";
 import { passSecondFactor } from "../services/acesso/segundo-fator";
@@ -40,7 +41,10 @@ function addressOf(c: Context): string {
 
 const onAccounts = <T>(c: Context<ApiEnv>, run: (db: Db) => Promise<T>) => withDb(c.env.DB_AUTH, run);
 
-/** Goes on after the answer. The error may quote an address, so only that it happened is logged. */
+/**
+ * Every message goes out this way, after what it is about is saved: whether it arrived never changes the answer. The error
+ * may quote an address, so only that it happened is logged.
+ */
 function later(c: Context<ApiEnv>, evento: string, work: Promise<unknown>): void {
   c.executionCtx.waitUntil(work.catch(() => log({ evento, resultado: "falhou" })));
 }
@@ -113,7 +117,9 @@ acesso.get("/eu/vinculos", requireRole("conta"), (c) => answer(c, "GET /eu/vincu
 
 acesso.post("/eu/email/codigo", requireRole("conta"), limitByAddress, smallBody, async (c) => {
   const pedido = await readBody(c, emailCodeRequest);
-  return answer(c, "POST /eu/email/codigo", await onAccounts(c, (db) => sendEmailCode(db, c.env, c.var.sessao, pedido, addressOf(c))));
+  const message = await onAccounts(c, (db) => prepareEmailCode(db, c.env, c.var.sessao, pedido, addressOf(c)));
+  later(c, "codigo_confirmar_email", sendEmailTo(c.env, { to: pedido.email, ...message }));
+  return answer(c, "POST /eu/email/codigo", { enviado_para: maskEmail(pedido.email) });
 });
 
 acesso.put("/eu/email", requireRole("conta"), limitByAddress, smallBody, async (c) => {
