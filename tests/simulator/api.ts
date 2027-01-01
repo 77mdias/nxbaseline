@@ -21,6 +21,8 @@ import type { ApiEnv } from "@/server/env";
  *   conta    to change its e-mail: ninguem@ has none, and deoutro@ belongs to another
  *   endereco `em-uso` is taken, and an organization that already exists has no room for another arena
  *   convite  aluno, telefone, gestor; anything else is not good any more
+ *   equipe   taking away "Gestor Modelo" says who lost the access, and the others do not; `jaentrou@` is not open any more
+ *            when it is cancelled. What changes lasts until the server restarts
  */
 const ARENA = { slug: "arena-exemplo", nome: "Arena Exemplo" };
 const OTHER = { slug: "quadra-modelo", nome: "Quadra Modelo" };
@@ -37,11 +39,23 @@ const ACCOUNTS: Record<string, contract.Link[]> = {
   semacesso: [],
   // Signed in more than 7 days ago: manager routes refuse it, and the rest does not.
   antigo: [one("aluno"), one("gestor")],
+  antiga: [one("gestor")],
+  // Manages an arena, and not this one.
+  fora: [one("aluno"), one("gestor", OTHER)],
+  modelo: [one("aluno", OTHER)],
+  // The arena without a CNPJ, or without a contact.
+  semcnpj: [one("aluno")],
+  sofala: [one("aluno")],
+  // One read of theirs fails: the account, the contact of the arena or the team.
+  semconta: [one("aluno")],
+  semcontato: [one("aluno")],
+  semequipe: [one("gestor")],
 };
 
 const refuse = (c: Context, { erro }: ErrorBody) => c.json({ erro }, ERROR_STATUS[erro.codigo]);
 const refusal = (name: keyof typeof contract.refusals): ErrorBody => ({ erro: contract.refusals[name] });
 const invalid = (campos: Record<string, string>): ErrorBody => ({ erro: { codigo: "validacao", mensagem: "Confira os campos.", campos } });
+const FAILED: ErrorBody = { erro: { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." } };
 const NO_SESSION: ErrorBody = { erro: { codigo: "sem_sessao", mensagem: "Entre para continuar." } };
 
 /** Tests say who it is in a header: the simulated DOM drops `Cookie`. */
@@ -128,11 +142,42 @@ const links = (c: Context) => (who(c) === "renovado" ? ACCOUNTS.antigo : ACCOUNT
 
 routes.get("/eu", (c) => {
   if (who(c) === "provisoria") return refuse(c, refusal("trocar_senha"));
+  if (who(c) === "semconta") return refuse(c, FAILED);
+  if (who(c) === "aluno") return c.json(examples["GET /eu"].respostas.com_os_dois);
+  if (who(c) === "socio") return c.json(examples["GET /eu"].respostas.so_telefone);
   return links(c) ? c.json({ email: `${who(c)}@exemplo.example`, telefones: [] }) : refuse(c, NO_SESSION);
+});
+
+routes.post("/eu/email/codigo", async (c) => {
+  if (!links(c)) return refuse(c, NO_SESSION);
+  const { pedido, campos } = checkBody(contract.emailCodeRequest, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.senha_atual === "errada") return refuse(c, refusal("senha_atual"));
+  if (pedido.email.startsWith(`${who(c)}@`)) return refuse(c, refusal("mesmo_email"));
+  if (pedido.email.startsWith("bloqueado@")) return refuse(c, refusal("tentativas"));
+  return c.json({ enviado_para: contract.maskEmail(pedido.email) });
+});
+
+routes.put("/eu/email", async (c) => {
+  if (!links(c)) return refuse(c, NO_SESSION);
+  const { pedido, campos } = checkBody(contract.emailChange, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.codigo === "000000") return refuse(c, refusal("codigo"));
+  const wrong = refusedPassword(pedido.senha);
+  return wrong ? refuse(c, wrong) : c.json({ ok: true });
+});
+
+routes.get("/:arena/privacidade", (c) => {
+  if (!links(c) || who(c) === "antiga") return refuse(c, NO_SESSION);
+  if (who(c) === "semcontato") return refuse(c, FAILED);
+  const { com_os_dois, sem_nenhum } = examples["GET /:arena/privacidade"].respostas;
+  if (who(c) === "semcnpj") return c.json({ ...com_os_dois, cnpj: null });
+  if (who(c) === "sofala") return c.json({ ...com_os_dois, contato_privacidade: null });
+  return c.json(c.req.param("arena") === ARENA.slug ? com_os_dois : { ...sem_nenhum, arena: OTHER });
 });
 routes.get("/eu/vinculos", (c) => {
   if (who(c) === "provisoria") return refuse(c, refusal("trocar_senha"));
-  if (who(c) === "falha") return refuse(c, { erro: { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." } });
+  if (who(c) === "falha") return refuse(c, FAILED);
   return links(c) ? c.json({ vinculos: links(c) }) : refuse(c, NO_SESSION);
 });
 
@@ -141,10 +186,47 @@ routes.get("/:arena/publico", (c) => {
   return arena ? c.json({ arena }) : refuse(c, refusal("arena"));
 });
 
-routes.get("/:arena/gestor/equipe", (c) => {
-  if (!links(c) || who(c) === "antigo") return refuse(c, NO_SESSION);
+const team = structuredClone<contract.AccessAnswer<"GET /:arena/gestor/equipe">>(examples["GET /:arena/gestor/equipe"].respostas.com_convite);
+const [, model] = team.gestores;
+
+const managerOnly: MiddlewareHandler = async (c, next) => {
+  if (!links(c) || who(c) === "antigo" || who(c) === "antiga") return refuse(c, NO_SESSION);
   if (!links(c)?.some(({ papel }) => papel === "gestor")) return refuse(c, { erro: { codigo: "sem_permissao", mensagem: "Sem acesso." } });
-  return c.json(examples["GET /:arena/gestor/equipe"].respostas.com_convite);
+  if (who(c) === "semequipe") return refuse(c, FAILED);
+  await next();
+};
+
+routes.get("/:arena/gestor/equipe", managerOnly, (c) => c.json(team));
+
+routes.post("/:arena/gestor/equipe", managerOnly, async (c) => {
+  const { pedido, campos } = checkBody(contract.newManager, await c.req.json());
+  if (campos) return refuse(c, invalid(campos));
+  if (pedido.senha === "errada") return refuse(c, refusal("senha_do_gestor"));
+  if (pedido.acao === "promover") return refuse(c, refusal("gestor_sem_email"));
+  const { nome, email } = pedido;
+  if (team.gestores.some((manager) => manager.email === email)) return refuse(c, refusal("ja_tem_acesso"));
+  if (email.startsWith("bloqueado@")) return refuse(c, refusal("tentativas"));
+  team.convites.push({ pessoa_id: crypto.randomUUID(), nome, email, expira_em: new Date(Date.now() + 7 * 86_400_000).toISOString() });
+  return c.json({ ok: true });
+});
+
+routes.delete("/:arena/gestor/equipe/:pessoa_id", managerOnly, (c) => {
+  const id = c.req.param("pessoa_id");
+  const manager = team.gestores.find(({ pessoa_id }) => pessoa_id === id);
+  const invite = team.convites.find(({ pessoa_id }) => pessoa_id === id);
+  if (manager?.voce) return refuse(c, refusal("ultimo_gestor"));
+  if (invite) team.convites.splice(team.convites.indexOf(invite), 1);
+  if (invite?.email.startsWith("jaentrou@") || (!invite && !manager)) return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não achamos esta pessoa." } });
+  if (!manager) return c.json({ ok: true });
+  team.gestores.splice(team.gestores.indexOf(manager), 1);
+  team.convites.length = 0;
+  // What the contract will have later (A-73).
+  const sem_acesso = [
+    { pessoa_id: crypto.randomUUID(), nome: "Ana Exemplo", precisa: "provisoria" },
+    { pessoa_id: crypto.randomUUID(), nome: "Beto Exemplo", precisa: "provisoria" },
+    { pessoa_id: crypto.randomUUID(), nome: "Caio Exemplo", precisa: "convite" },
+  ];
+  return c.json(id === model?.pessoa_id ? { ok: true, sem_acesso } : { ok: true });
 });
 
 const INVITES: Record<string, contract.Link & { telefone: string | null }> = {
@@ -189,7 +271,7 @@ const incomplete = arenas[1] as NexaArena;
 
 const nexaOnly: MiddlewareHandler = async (c, next) => {
   if (who(c) === "foradaqui") return refuse(c, { erro: { codigo: "nao_encontrado", mensagem: "Não encontrado." } });
-  if (who(c) === "falha") return refuse(c, { erro: { codigo: "erro_interno", mensagem: "Algo deu errado. Tente de novo." } });
+  if (who(c) === "falha") return refuse(c, FAILED);
   return who(c).startsWith("nexa") ? next() : refuse(c, NO_SESSION);
 };
 

@@ -3,6 +3,7 @@ import type { Entrance } from "@/lib/access";
 import type { Panel } from "@/lib/entry";
 import type { MenuItem } from "../menu";
 import { Icon } from "../ui/icon";
+import { Install } from "./install";
 import { OfflineNotice } from "./offline-notice";
 import { Tabs } from "./tabs";
 import { Welcome } from "./welcome";
@@ -63,8 +64,11 @@ export function Shell({ entrance: { arena, roles }, panel, menu, children }: She
       side={side}
       tabs={<Tabs base={`/${arena.slug}/${panel}`} items={items} side={side} />}
     >
+      {/* Only here, and so never at the sign-in: with it, a browser may offer to install the app by itself. React puts it in the head. */}
+      <link href={`/${arena.slug}/manifest.webmanifest`} rel="manifest" />
       <Welcome arena={arena.nome} />
       {children}
+      <Install arena={arena} />
     </PanelFrame>
   );
 }
