@@ -203,6 +203,14 @@ O wrangler não pede confirmação: se alguém tiver mudado este Worker pelo pai
 3. O PR só entra com os jobs `app` e `db` verdes.
 4. Dependência em versão exata e publicada há pelo menos 7 dias. GitHub Action presa pelo SHA completo.
 
+Testes por camada (a máquina de dev tem 16 GB):
+
+- edição: `pnpm exec vitest run --project unit --project ui --changed origin/main` e o arquivo de banco da própria mudança;
+- antes do PR: `pnpm lint`, `pnpm typecheck`, `pnpm test` e os testes de banco da mudança;
+- completa (banco e build): o CI do PR. Na máquina de dev, só pela fila: `./wt-run.sh --no-secrets --heavy -- pnpm site:build` e `pesado --medio -- ./wt-run.sh --no-secrets -- pnpm test:db`.
+
+No PR, dizer o que rodou e o que ficou para o CI.
+
 O CI recusa:
 
 - rota de API sem `requireRole(...)` como primeiro passo;
