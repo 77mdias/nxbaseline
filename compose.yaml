@@ -41,6 +41,8 @@ services:
 
   db:
     image: postgres:18
+    mem_limit: 1536m
+    cpus: 2
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: nxbaseline
@@ -57,6 +59,7 @@ services:
   # Catches every e-mail the app sends; the inbox opens in the browser.
   mail:
     image: axllent/mailpit:v1.27
+    mem_limit: 128m
     ports:
       - "127.0.0.1:${MAIL_PORT:-0}:8025"
 

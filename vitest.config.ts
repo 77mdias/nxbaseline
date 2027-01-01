@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   define: { MIGRATIONS: JSON.stringify(migrationVersions().join()) },
   test: {
+    // 4 on the dev machine, which has 16 GB and runs several agents. On CI, the default of Vitest.
+    maxWorkers: process.env.CI ? undefined : 4,
     projects: [
       { extends: true, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
       // Screens, in a simulated DOM. Testing Library cleans up after each test through the globals.

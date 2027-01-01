@@ -125,7 +125,10 @@ if [ "$print" = 1 ]; then printf '%s\n' "${vars[@]}"; exit 0; fi
 mkdir -p "$top/.wt-tmp"
 export "${vars[@]}"   # so compose can read ${APP_PORT} and the others
 
-if [ "$heavy" = 1 ]; then
+if [ "$heavy" = 1 ] && command -v pesado >/dev/null; then
+  # Queue of this machine, with a memory ceiling for each job (~/.local/bin/pesado). Same lock as the flock below.
+  set -- pesado -- "$@"
+elif [ "$heavy" = 1 ]; then
   # Machine-wide lock: the command inherits it and it is released when the command ends.
   exec 9>"${XDG_RUNTIME_DIR:-/tmp}/wt-run-heavy.lock"
   flock -n 9 || { echo "wt-run: outro worktree está rodando testes pesados, aguardando..." >&2; flock 9; }
