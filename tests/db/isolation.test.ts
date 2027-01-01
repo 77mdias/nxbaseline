@@ -8,8 +8,8 @@ import { makeArena, makeInvite, makeMember, makePerson, only, owner, somePhone }
 
 const DENIED = { cause: { code: "42501" } };
 
-const { user, session, account, verification, twoFactor, tentativas_login, registros_acesso, organizacoes } = schema;
-const globals = [user, session, account, verification, twoFactor, tentativas_login, registros_acesso, organizacoes];
+const { user, session, account, verification, twoFactor, tentativas_login, registros_acesso, registros_nexa, organizacoes } = schema;
+const globals = [user, session, account, verification, twoFactor, tentativas_login, registros_acesso, registros_nexa, organizacoes];
 const { pessoas, vinculos, logins_telefone, convites, responsaveis, aceites, auditoria } = schema;
 const ofArena = [pessoas, vinculos, logins_telefone, convites, responsaveis, aceites, auditoria];
 
@@ -118,7 +118,7 @@ describe("nx_app", () => {
 
 describe("nx_auth", () => {
   // The right arena in the context changes nothing: the role chooses the arena, so the RLS would not hold it.
-  it.each([schema.arenas, organizacoes, ...ofArena].map((table) => [getTableName(table), table] as const))(
+  it.each([schema.arenas, organizacoes, registros_nexa, ...ofArena].map((table) => [getTableName(table), table] as const))(
     "neither reads nor writes %s, even with the right arena",
     async (_name, table) => {
       const context = { arenaId: a.id, contaId: a.conta };

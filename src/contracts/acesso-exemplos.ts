@@ -189,7 +189,14 @@ export const accessExamples = {
       ja_tem_acesso: refusal("ja_tem_acesso"),
     },
   },
-  "DELETE /:arena/gestor/equipe/:pessoa_id": { respostas: { tirado: { ok: true } }, recusas: { ultimo: refusal("ultimo_gestor") } },
+  "DELETE /:arena/gestor/equipe/:pessoa_id": {
+    respostas: {
+      ninguem_afetado: { ok: true, sem_acesso: [] },
+      precisa_de_provisoria: { ok: true, sem_acesso: [{ pessoa_id: "00000000-0000-4000-8000-0000000000c4", nome: "Aluna Exemplo", precisa: "provisoria" }] },
+      precisa_de_convite: { ok: true, sem_acesso: [{ pessoa_id: "00000000-0000-4000-8000-0000000000c5", nome: "Professor Exemplo", precisa: "convite" }] },
+    },
+    recusas: { ultimo: refusal("ultimo_gestor") },
+  },
 
   "GET /nexa/arenas": { respostas: { duas: { arenas: [complete, incomplete] }, nenhuma: { arenas: [] } }, recusas: {} },
   "POST /nexa/arenas": {

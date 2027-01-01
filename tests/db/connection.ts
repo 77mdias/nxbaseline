@@ -42,8 +42,8 @@ export const asAuth = <T>(context: DbContext, run: Run<T>) =>
   withDb(hyperdrive("nx_auth"), (db) => withContext(db, context, run));
 
 /** The Nexa panel: the sign-in connection takes the other role for the rest of the transaction. */
-export const asNexa = <T>(run: Run<T>) =>
-  asAuth({}, async (tx) => {
+export const asNexa = <T>(contaId: string | undefined, run: Run<T>) =>
+  asAuth({ contaId }, async (tx) => {
     await tx.execute(sql`set local role nx_nexa`);
     return run(tx);
   });

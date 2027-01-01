@@ -96,6 +96,10 @@ O app nunca se conecta como dono. São três papéis, e nenhum ignora a RLS:
 - Para tirar todos os acessos de alguém, trave os vínculos (`select … for update`) e altere em outro comando. Um `update` sozinho espera a promoção que outro gestor fez ao mesmo tempo, mas não enxerga o papel novo.
 - O banco preenche `convites.expira_em` com 7 dias e recusa mais que isso. Não calcule o prazo no Worker: o relógio dele não é o do banco.
 - Conta da Nexa só é marcada pelo dono do banco, com `pnpm db:nexa-account`. Ele pergunta o e-mail sem mostrar o que você digita. A pessoa cria a senha em Recuperar senha, no endereço da Nexa.
+- `registros_nexa` guarda qual conta da Nexa fez cada ação. Só o dono do banco lê; a auditoria da arena diz apenas que foi a Nexa. As funções do painel que gravam recusam um contexto sem o `contaId` de uma conta da Nexa.
+- `arenas.primeiro_gestor_em` é preenchida pelo banco, uma vez só, com o primeiro vínculo de gestor. É ela que fecha o convite do primeiro gestor pela Nexa, mesmo que o vínculo seja apagado.
+- Ordem das travas, para dois pedidos não esperarem um pelo outro: vínculos dos gestores, conta, arena, convite, pessoa.
+- `registros_acesso` guarda 6 meses. A rotina diária apaga o que passou disso, por função: o `nx_auth` não apaga direto.
 - Regra de conta recusada pelo banco chega como erro `23514`, com o nome da regra em `constraint_name` (por exemplo, `vinculos_gestor_confirmado`).
 - Teste de isolamento se conecta como `nx_app` ou `nx_auth` (`asApp` e `asAuth`, em `tests/db/connection.ts`): o dono é superusuário, e nele a RLS não vale.
 - A migration cria os papéis sem senha. Fora do desenvolvimento, quem administra o banco define, com `pnpm db:role-passwords`.
@@ -119,7 +123,7 @@ Em *Actions* → *deploy* → *Run workflow*, na `main`, escolha o ambiente. **E
 
 A ordem é banco antes do código, e para no primeiro erro:
 
-1. Recusa Hyperdrive pendente, `APP_URL` ou `NEXA_URL` que não seja `https://` com um endereço de `routes`, migration destrutiva sem aprovação e segredo que falta no Worker. Em produção, recusa também um build com `[contato a confirmar]` ou com os Termos de Uso em rascunho; em homologação, só avisa.
+1. Recusa Hyperdrive pendente, `APP_URL` ou `NEXA_URL` que não seja `https://` com um endereço de `routes`, migration destrutiva sem aprovação e segredo que falta no Worker. Em produção, recusa também um build com `[contato a confirmar]`, com `[data da publicação]`, com os Termos de Uso em rascunho ou com uma versão que termine em `-rascunho`; em homologação, só avisa.
 2. Aplica as migrations. Se uma falha, o Worker não é tocado.
 3. Confere o banco (`db/catalog.ts`): papel do app com `TEMP`, `CREATE`, `BYPASSRLS` ou tabela sua, função sem caminho fixo ou aberta a mais, tabela de arena sem RLS forçada, `nx_nexa` com login, dono sem `BYPASSRLS`.
 4. Publica e espera `/api/saude` responder 200 três vezes seguidas em cada endereço. A versão anterior ainda responde por até um minuto, então a pergunta leva o id da nova no cabeçalho `X-Versao`: outra versão responde 503, sem dizer qual é.
@@ -144,6 +148,7 @@ Cada ambiente do GitHub, liberado só para a `main`, guarda três segredos: `DAT
 - Senha ou código só se confere dentro de `guarded(...)`: 5 erros pelo que foi digitado e 20 por endereço (no IPv6, por rede `/64`), em 15 minutos, contados igual quando a conta não existe.
 - E-mail e mensagem de fila saem depois do commit, e uma falha neles não muda a resposta. Código, link e endereço nunca vão para a fila.
 - Mudar quem é gestor começa por `holdManagers`, que trava os vínculos num comando e os lê em outro (`src/server/services/acesso/equipe.ts`).
+- Retirar um gestor anula as provisórias que ele gerou nos últimos 7 dias, se foram a última de cada pessoa, e a resposta diz quem precisa de quê (`sem_acesso`). Conta sem e-mail confirmado perde a senha e as sessões, e pede outra provisória. Conta que confirmou e-mail depois perde só os vínculos daquela arena, e volta por convite. Se essa conta era de outro gestor, vale para ele o mesmo que para quem sai: caem também os convites e as provisórias que ele gerou. Quem pede a retirada nunca é atingido.
 - `CHAVE_HASH_V1` protege os códigos e as tentativas; `BETTER_AUTH_SECRET` assina o cookie e cifra o segundo fator. Trocar a segunda derruba todas as sessões e inutiliza o segundo fator já ligado, que só o dono do banco apaga.
 
 ## Publicar a landing

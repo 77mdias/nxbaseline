@@ -9,6 +9,7 @@ const GLOBAL_TABLES = [
   "twoFactor",
   "tentativas_login",
   "registros_acesso",
+  "registros_nexa",
   "organizacoes",
   "arenas",
   "eventos_site",
@@ -23,24 +24,31 @@ const INSERT_ONLY_TABLES = ["caixa", "comissoes", "aceites", "auditoria", "exclu
 /** Roles the app connects with. */
 const APP_ROLES = ["nx_app", "nx_auth", "nx_nexa"];
 
-/** Global tables that speak of the arenas: the sign-in and Nexa roles reach them only through functions. */
-const ARENA_REGISTERS = ["arenas", "organizacoes"];
+/**
+ * Global tables that the sign-in and Nexa roles reach only through functions: the ones that speak of the arenas, and the one
+ * that says which account of Nexa did what, which nobody but the owner reads.
+ */
+const ONLY_THROUGH_FUNCTIONS = ["arenas", "organizacoes", "registros_nexa"];
 
-/** Closed list of functions, with the only roles that may execute each one. All but the first four run as the owner. */
+/** Closed list of functions, with the only roles that may execute each one. All but the first five run as the owner. */
 const FUNCTIONS: Record<string, string[]> = {
   "arena_atual()": ["nx_app"],
   "conta_atual()": ["nx_app"],
   "recusar_alteracao()": [],
   "conferir_vinculo_do_app()": [],
+  "conta_da_nexa()": [],
   "conferir_conta_do_vinculo()": [],
+  "marcar_primeiro_gestor()": [],
   "arena_por_slug(text)": ["nx_app", "nx_auth"],
   "tem_migrations(text[])": ["nx_app", "nx_auth"],
   "preparar_provisoria(uuid, text)": ["nx_app"],
+  "anular_provisorias_de(uuid)": ["nx_app"],
   "gestores_da_arena()": ["nx_app"],
   "meus_vinculos()": ["nx_auth"],
   "conta_por_telefone(text)": ["nx_auth"],
   "ver_convite(text)": ["nx_auth"],
   "aceitar_convite(text, text, boolean, boolean, inet)": ["nx_auth"],
+  "descartar_registros_acesso()": ["nx_auth"],
   "registrar_troca_email(uuid, text)": ["nx_nexa"],
   "listar_arenas()": ["nx_nexa"],
   "cadastrar_arena(uuid, text, text, text, text, text, text, text)": ["nx_nexa"],
@@ -121,9 +129,9 @@ export async function catalogViolations(sql: postgres.ISql, schema: string): Pro
     )
 
     union all
-    select name || ': ' || r.rolname || ' tem acesso direto a tabela de arena'
+    select name || ': ' || r.rolname || ' tem acesso direto a tabela que só alcança por função'
     from tables join pg_roles r on r.rolname in ('nx_auth', 'nx_nexa')
-    where (of_arena or name = any (${ARENA_REGISTERS})) and (
+    where (of_arena or name = any (${ONLY_THROUGH_FUNCTIONS})) and (
       has_any_column_privilege(r.oid, tables.oid, 'select, insert, update, references')
       or has_table_privilege(r.oid, tables.oid, 'delete, truncate, trigger')
     )

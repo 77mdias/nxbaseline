@@ -102,7 +102,7 @@ describe("changing a lost e-mail", () => {
     expect(await passwordOf(person.conta)).toBeFalsy();
   });
 
-  it.each(["user:UPDATE", "account:UPDATE", "session:DELETE", "verification:DELETE", "registros_acesso:INSERT", "auditoria:INSERT"])("changes nothing when it fails at %s", async (write) => {
+  it.each(["user:UPDATE", "account:UPDATE", "session:DELETE", "verification:DELETE", "registros_acesso:INSERT", "auditoria:INSERT", "registros_nexa:INSERT"])("changes nothing when it fails at %s", async (write) => {
     const lines = vi.spyOn(console, "log").mockImplementation(() => {});
     const page = await signedIn(person.email);
     await askCode(person.email);

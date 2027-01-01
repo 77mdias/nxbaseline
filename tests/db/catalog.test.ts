@@ -66,6 +66,10 @@ it("catches each broken rule", async () => {
       create materialized view prova.resumo as select count(*) from prova.quadras;
       grant select on prova.quadras to nx_auth;
       grant insert (id) on prova.arenas to nx_nexa;
+      create table prova.registros_nexa (id uuid primary key);
+      grant select on prova.registros_nexa to nx_auth;
+      grant insert (id) on prova.registros_nexa to nx_nexa;
+      grant update (id) on prova.registros_nexa to nx_app;
       create function prova.ver_tudo() returns bigint language sql security definer as 'select count(*) from prova.quadras';
       grant execute on function prova.ver_tudo() to public;
       create function prova.listar_arenas() returns bigint language sql security definer set search_path = '' as 'select 1';
@@ -82,7 +86,7 @@ it("catches each broken rule", async () => {
     expect(await catalogViolations(sql, "prova")).toEqual([
       "arena_por_slug(text): sem search_path = pg_catalog, pg_temp",
       "arenas: nx_app tem acesso direto a tabela global",
-      "arenas: nx_nexa tem acesso direto a tabela de arena",
+      "arenas: nx_nexa tem acesso direto a tabela que só alcança por função",
       "caixa: chave estrangeira caixa_pessoa_id_fkey sem arena_id",
       "caixa: nx_app altera ou apaga em tabela só de inclusão",
       "contatos: nx_app pode truncar, e truncate ignora a RLS",
@@ -104,7 +108,10 @@ it("catches each broken rule", async () => {
       "quadras: a política metade não confere a arena",
       "quadras: a política vazia não confere a arena",
       "quadras: nx_app pode truncar, e truncate ignora a RLS",
-      "quadras: nx_auth tem acesso direto a tabela de arena",
+      "quadras: nx_auth tem acesso direto a tabela que só alcança por função",
+      "registros_nexa: nx_app tem acesso direto a tabela global",
+      "registros_nexa: nx_auth tem acesso direto a tabela que só alcança por função",
+      "registros_nexa: nx_nexa tem acesso direto a tabela que só alcança por função",
       "resumo: a visão lê com o dono e ignora a RLS",
       "turmas: nx_app pode truncar, e truncate ignora a RLS",
       "turmas: pertence a nx_app",

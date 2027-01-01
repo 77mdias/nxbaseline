@@ -95,6 +95,15 @@ export const registros_acesso = pgTable("registros_acesso", {
   quando: now(),
 });
 
+/** Written by the functions of the Nexa panel, and read only by the owner of the database. */
+export const registros_nexa = pgTable("registros_nexa", {
+  id: id(),
+  conta_id: uuid().notNull(),
+  acao: text({ enum: ["arena_cadastrada", "arena_corrigida", "primeiro_gestor_convidado", "email_trocado"] }).notNull(),
+  alvo_id: uuid().notNull(),
+  quando: now(),
+});
+
 /** Reached only through the functions of the Nexa panel. */
 export const organizacoes = pgTable("organizacoes", {
   id: id(),
@@ -121,6 +130,7 @@ export const arenas = pgTable("arenas", {
   dia_vencimento: integer(),
   day_use_centavos: integer(),
   criado_em: now(),
+  primeiro_gestor_em: moment(),
 });
 
 export const pessoas = pgTable("pessoas", {

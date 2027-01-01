@@ -254,6 +254,15 @@ export const inviteView = z.strictObject({
   telefone: z.nullable(maskedPhone),
 });
 
+/**
+ * `sem_acesso` has whoever could be in the hands of the manager who left, and what gives each one their access back: another
+ * temporary password, or another invite. Empty when it is nobody.
+ */
+export const managerRemoved = z.strictObject({
+  ok: z.literal(true),
+  sem_acesso: z.array(z.strictObject({ pessoa_id: id, nome: z.string(), precisa: z.enum(["provisoria", "convite"]) })),
+});
+
 /** Shown once. */
 export const provisionalPassword = z.strictObject({ senha: z.string().check(z.length(PROVISIONAL_LENGTH)), expira_em: dateTime });
 
@@ -425,8 +434,8 @@ export const accessRoutes = {
     resposta: done,
     erros: ["validacao", ...IN_ARENA, "conflito", "muitas_tentativas"],
   },
-  /** Also voids the open invites for a manager. */
-  "DELETE /:arena/gestor/equipe/:pessoa_id": { resposta: done, erros: [...IN_ARENA, "conflito"] },
+  /** Also voids the open invites for a manager, and what they could still open with a temporary password they made. */
+  "DELETE /:arena/gestor/equipe/:pessoa_id": { resposta: managerRemoved, erros: [...IN_ARENA, "conflito"] },
 
   "GET /nexa/arenas": { resposta: z.strictObject({ arenas: z.array(nexaArena) }), erros: IN_NEXA },
   /** This one and the next send the invite of the first manager by e-mail, which has a limit. */

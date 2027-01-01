@@ -19,7 +19,10 @@ const NO_ARENA = { codigo: "nao_encontrado", mensagem: "Não achamos esta arena.
 const NO_ORGANIZATION = { codigo: "nao_encontrado", mensagem: "Não achamos esta organização." } as const;
 const NO_ACCOUNT = { codigo: "nao_encontrado", mensagem: "Não achamos conta com este e-mail." } as const;
 
-/** Only while `run` calls those functions: the tables of the accounts belong to the role that comes back after it. */
+/**
+ * Only while `run` calls those functions: the tables of the accounts belong to the role that comes back after it. The ones
+ * that write refuse a context without `contaId`: they record which account of Nexa did it.
+ */
 async function asNexa<T>(tx: Tx, run: () => Promise<T>): Promise<T> {
   await tx.execute(sql`set local role nx_nexa`);
   const result = await run();
@@ -69,7 +72,7 @@ export function registerArena(db: Db, env: Env, asking: Asking, pedido: z.output
   const { organizacao, nome, slug, cnpj, endereco, contato_privacidade, gestor } = pedido;
   const [id, name, plan] = organizacao.tipo === "nova" ? [null, organizacao.nome, organizacao.plano] : [organizacao.id, null, null];
   const rules = { arenas_slug_key: refusals.slug_em_uso, organizacoes_limite_unidades: refusals.limite_unidades, arenas_organizacao_id_fkey: NO_ORGANIZATION };
-  return withContext(db, {}, async (tx) => {
+  return withContext(db, { contaId: asking.contaId }, async (tx) => {
     const made = await asNexa(tx, async () => {
       const [arena] = await refusing(rules, () =>
         tx.execute<{ id: string }>(sql`select cadastrar_arena(${id}, ${name}, ${plan}, ${nome}, ${slug}, ${cnpj ?? null}, ${endereco ?? null}, ${contato_privacidade ?? null}) as id`),
@@ -91,7 +94,7 @@ export function correctArena(
   id: string,
   { cnpj, endereco, contato_privacidade, gestor }: z.output<typeof arenaCorrection>,
 ): Promise<{ arena: Arena; token: string | null }> {
-  return withContext(db, {}, async (tx) => {
+  return withContext(db, { contaId: asking.contaId }, async (tx) => {
     const made = await asNexa(tx, async () => {
       const [saved] = await tx.execute<{ achou: boolean }>(sql`select corrigir_arena(${id}, ${cnpj ?? null}, ${endereco ?? null}, ${contato_privacidade ?? null}) as achou`);
       if (!saved?.achou) throw new Refusal(NO_ARENA);
@@ -117,7 +120,7 @@ export async function changeLostEmail(
   if (email_novo === email_atual) throw new Refusal({ codigo: "validacao", mensagem: "Confira os campos.", campos: { email_novo: "Use um e-mail diferente do atual." } });
   // Before looking for the account: a session alone must not find out which ones exist.
   await confirmSecondFactor(db, env, contaId, codigo, ip);
-  await withContext(db, {}, async (tx) => {
+  await withContext(db, { contaId }, async (tx) => {
     // It also holds the account: a sign-in at this same moment waits, and then finds another password.
     const [conta] = await refusing({ user_email_key: refusals.email_de_outra_conta }, () =>
       tx
